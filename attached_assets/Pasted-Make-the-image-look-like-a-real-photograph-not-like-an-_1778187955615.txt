@@ -1,0 +1,25 @@
+Make the image look like a real photograph, not like an AI-generated render or a synthetic visualization.
+
+Preserve the original subject, composition, proportions, perspective, camera angle, object placement, and overall visual structure. Do not redesign the scene unless explicitly requested. The goal is to increase realism, not to change the image.
+
+Apply professional photographic realism:
+- use physically believable lighting with a clear light direction;
+- create natural shadows, contact shadows, ambient occlusion, and soft light falloff;
+- avoid flat lighting, fake HDR, excessive contrast, or overly dramatic artificial effects;
+- preserve realistic exposure, natural color balance, and believable highlights.
+
+Transform this bedroom into a clean, high-end editorial interior design photograph, while keeping the architecture, room layout, bed position, shelving unit, nightstand, curtains, flooring, rug, doorway, and overall composition unchanged.
+
+Remove the people from the image completely. Do not replace them with other figures. The room should feel calm, tidy, and ready to be photographed, with no visible occupants.
+
+Change the green accent wall behind the bed to a clean warm white wall. Remove all personal decorations, small photos, wall stickers, strings, hooks, or visual personalization from the wall. The wall should look simple, fresh, neutral, and elegant, without becoming flat or artificial.
+
+Visually clean and restyle the shelving unit. Remove almost everything from the shelves: personal items, boxes, clutter, toys, random objects, and visual mess. Leave only a few carefully selected books and tasteful photographic props, such as a small ceramic object, a minimal vase, a framed neutral artwork, or a small decorative sculpture. Keep plenty of empty space so the bookshelf feels curated, light, and editorial.
+
+Style the bed properly: make the bedding look clean, soft, and intentionally arranged. Keep a cozy layered look with the white bedding and soft green throw, but make it feel elegant and not messy. Arrange the pillows neatly with natural volume and balanced spacing.
+
+Visually clean the rest of the room: remove loose objects, clothing piles, personal items, floor clutter, and anything that creates visual noise, especially around the doorway, shelving unit, nightstand, and floor area. Keep the space realistic and lived-in, but minimal, calm, and sophisticated.
+
+Correct the perspective and straighten all vertical and horizontal lines so the image feels professionally photographed. Improve lighting balance, brighten the room naturally, soften shadows, increase clarity, and make the materials feel refined: white wall, light wood bed frame, bedding, rug, shelving, curtains, and flooring.
+
+Create a warm, bright, cozy bedroom atmosphere: simple, elegant, family-friendly, and sophisticated, like a real home photographed for an architecture and lifestyle magazine. Photorealistic result, natural colors, clean composition, soft daylight, premium editorial finish.

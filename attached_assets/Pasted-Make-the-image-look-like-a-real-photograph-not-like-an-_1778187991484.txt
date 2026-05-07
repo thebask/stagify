@@ -1,0 +1,44 @@
+Make the image look like a real photograph, not like an AI-generated render or a synthetic visualization.
+
+Preserve the original subject, composition, proportions, perspective, camera angle, object placement, and overall visual structure. Do not redesign the scene unless explicitly requested. The goal is to increase realism, not to change the image.
+
+Apply professional photographic realism:
+- use physically believable lighting with a clear light direction;
+- create natural shadows, contact shadows, ambient occlusion, and soft light falloff;
+- avoid flat lighting, fake HDR, excessive contrast, or overly dramatic artificial effects;
+- preserve realistic exposure, natural color balance, and believable highlights.
+
+Make every material feel real:
+- add surface texture, micro-imperfections, small scratches, dust, fingerprints, pores, fibers, grain, unevenness, and subtle wear where appropriate;
+- avoid plastic-looking surfaces, over-smoothed textures, perfect edges, and sterile materials;
+- ensure that reflections, transparency, refraction, roughness, and glossiness behave according to the real material.
+
+Add photographic camera behavior:
+- use realistic depth of field, subtle lens softness, natural perspective distortion, and a believable focal length;
+- avoid excessive sharpness, AI crispness, over-processed details, or unnatural clarity;
+- make the image feel captured by a high-end professional camera.
+
+Introduce natural imperfection:
+- objects should not look mathematically perfect;
+- edges, surfaces, shadows, and textures should have slight irregularities;
+- the image should feel premium and clean, but not sterile or fake.
+
+Avoid typical AI artifacts:
+- no warped geometry;
+- no distorted hands, faces, text, logos, or repeated patterns;
+- no inconsistent reflections;
+- no impossible shadows;
+- no melted details;
+- no unrealistic material transitions;
+- no invented decorative elements unless specifically requested.
+
+The final result should feel like a high-end editorial photograph or professional product/lifestyle photo: realistic, tactile, detailed, elegant, and believable.
+
+Transform this bedroom into a clean, elegant, editorial-style interior design image while keeping the architecture, layout, furniture position, bed, TV wall, windows, curtains, flooring, rug, balcony, and exterior waterfront city view unchanged.
+
+Correct the perspective and straighten all vertical and horizontal lines so the room feels professionally photographed. Visually declutter the space: remove loose objects, bags, cables, shoes, small items on the floor, and anything that creates visual noise. Keep the room realistic and lived-in, but make it feel tidy, calm, and refined.
+
+Improve the lighting balance, especially between the darker interior and the bright window view. Enhance the natural light, soften shadows, increase clarity, and make the materials feel more premium: the bedding, upholstered headboard, rug, white storage units, wood floor, and curtains. Emphasize the beautiful exterior view through the window without overexposing it.
+
+Create the atmosphere of a high-end but warm family bedroom, simple, cozy, minimal, and sophisticated, as if photographed for an architecture and lifestyle magazine. Photorealistic result, natural colors, soft daylight, clean composition, premium editorial finish.
+The screen is a Samsung Frame TV that displays a painting of Monet

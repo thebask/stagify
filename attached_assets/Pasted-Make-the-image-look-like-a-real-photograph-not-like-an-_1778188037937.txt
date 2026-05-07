@@ -1,0 +1,32 @@
+Make the image look like a real photograph, not like an AI-generated render or a synthetic visualization.
+
+Preserve the original subject, composition, proportions, perspective, camera angle, object placement, and overall visual structure. Do not redesign the scene unless explicitly requested. The goal is to increase realism, not to change the image.
+
+Apply professional photographic realism:
+- use physically believable lighting with a clear light direction;
+- create natural shadows, contact shadows, ambient occlusion, and soft light falloff;
+- avoid flat lighting, fake HDR, excessive contrast, or overly dramatic artificial effects;
+- preserve realistic exposure, natural color balance, and believable highlights.
+Transform this balcony waterfront night view into a high-end editorial lifestyle and real estate photograph, while keeping the architecture, balcony structure, railing, table position, chairs, lounge area, waterfront view, skyline, boats, lighting, and overall composition unchanged.
+
+Style the main balcony table for an elegant dinner for four people only. The table must have exactly four place settings, not five. Place them according to the real seating layout: one at each head of the table and two along the right side of the table, aligned with the visible chairs. Do not invent additional chairs or additional table settings.
+
+Cover the table with one refined full tablecloth, not placemats. The tablecloth should be simple, elegant, and realistic, in a soft neutral tone such as warm white, ivory, or natural linen, with natural fabric texture and gentle folds.
+
+Each of the four settings must be clean, modern, and minimal: one plate per person, one fork on the left, one knife on the right, one water glass and one wine glass placed above and slightly to the right of each plate. Do not place glasses on top of plates. Do not overlap glasses, cutlery, napkins, or plates. Avoid duplicated objects, floating items, extra dishes, or visual confusion.
+
+Use contemporary, refined napkin styling. Avoid old-fashioned napkin rings, shiny gold rings, decorative 1980s-style holders, ornate accessories, or anything that feels dated. Use simple folded linen napkins, either placed neatly on each plate or beside each plate, with a clean modern hotel-style look.
+
+Add one small, tasteful centerpiece only: a low vase with minimal flowers or greenery, or a small candle arrangement. Keep it elegant, low, and proportionate so it does not block the view or clutter the table.
+
+Add one elegant bottle of wine on the table, naturally positioned and properly scaled. The bottle should feel realistic and premium, but subtle. Do not add multiple bottles unless they are barely visible and necessary.
+
+Preserve the warm lantern atmosphere already on the table, but integrate it naturally into the dinner setup. The lantern should create a soft, romantic, cozy glow without becoming too dominant or creating messy shadows across the plates.
+
+Strongly emphasize the nighttime waterfront view: make the skyline, marina, boats, water reflections, balcony railing, and distant lights feel crisp, elegant, and visually premium. Keep the city lights realistic, without fake glow, oversaturation, or excessive HDR.
+
+Improve the exposure balance between the dark balcony and the illuminated waterfront view. Keep the evening atmosphere intimate and cinematic, but lift the shadows slightly so the table setting, chairs, balcony floor, lounge area, railing, and view are readable.
+
+Correct the perspective and straighten vertical and horizontal lines, especially the railing, table edges, building lines, horizon, and balcony architecture. Preserve the wide panoramic composition and the sense of depth along the balcony.
+
+Create the feeling of an elegant private dinner for four on a waterfront balcony photographed for a luxury lifestyle or real estate magazine: intimate, calm, sophisticated, romantic, realistic, and premium. Photorealistic result, natural colors, clean composition, balanced night lighting, crisp details, premium editorial finish.

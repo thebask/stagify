@@ -1,0 +1,54 @@
+Make the image look like a real photograph, not like an AI-generated render or a synthetic visualization.
+
+Preserve the original subject, composition, proportions, perspective, camera angle, object placement, and overall visual structure. Do not redesign the scene unless explicitly requested. The goal is to increase realism, not to change the image.
+
+Apply professional photographic realism:
+- use physically believable lighting with a clear light direction;
+- create natural shadows, contact shadows, ambient occlusion, and soft light falloff;
+- avoid flat lighting, fake HDR, excessive contrast, or overly dramatic artificial effects;
+- preserve realistic exposure, natural color balance, and believable highlights.
+
+Make every material feel real:
+- add surface texture, micro-imperfections, small scratches, dust, fingerprints, pores, fibers, grain, unevenness, and subtle wear where appropriate;
+- avoid plastic-looking surfaces, over-smoothed textures, perfect edges, and sterile materials;
+- ensure that reflections, transparency, refraction, roughness, and glossiness behave according to the real material.
+
+Add photographic camera behavior:
+- use realistic depth of field, subtle lens softness, natural perspective distortion, and a believable focal length;
+- avoid excessive sharpness, AI crispness, over-processed details, or unnatural clarity;
+- make the image feel captured by a high-end professional camera.
+
+Introduce natural imperfection:
+- objects should not look mathematically perfect;
+- edges, surfaces, shadows, and textures should have slight irregularities;
+- the image should feel premium and clean, but not sterile or fake.
+
+Avoid typical AI artifacts:
+- no warped geometry;
+- no distorted hands, faces, text, logos, or repeated patterns;
+- no inconsistent reflections;
+- no impossible shadows;
+- no melted details;
+- no unrealistic material transitions;
+- no invented decorative elements unless specifically requested.
+
+The final result should feel like a high-end editorial photograph or professional product/lifestyle photo: realistic, tactile, detailed, elegant, and believable.
+
+Transform this living and dining room into a high-end editorial interior design photograph, keeping the architecture, furniture layout, dining table, chairs, sofa, column, windows, curtains, flooring, rug, lighting, and overall composition unchanged.
+
+Strongly emphasize the exterior view through the large windows: make the waterfront, skyline, buildings, balcony, sky, and evening light feel clear, elegant, and visually important. Improve the exposure balance so the outside view is not washed out, but becomes one of the key selling points of the image. Keep the view realistic and natural, with crisp details, warm sunset tones, visible water reflections, and a refined cityscape atmosphere.
+
+Clean the dining table completely. Remove plates, glasses, random objects, and any visual clutter from the tabletop. Style the table with only one elegant runner and one beautiful centerpiece, such as a refined vase with simple branches or flowers, proportionate to the table and aligned with the warm, minimal interior style.
+
+Remove the framed artworks/pictures leaning on the floor on the left side of the image. Keep that area clean, open, and visually quiet. Do not replace them with other objects.
+
+Style the sofa properly: arrange the cushions neatly and intentionally, with balanced spacing and natural volume. Remove the messy, piled-up look. The sofa should feel relaxed and lived-in, but clean, elegant, and professionally styled, like in an interior design magazine.
+
+Enhance the interior so it feels warm, cozy, and sophisticated. Improve clarity, lighting balance, contrast, and material texture: the wood dining table, chairs, sofa, rug, cushions, floor, curtains, and wall finish should look refined and premium. Keep the atmosphere family-oriented, elegant, and lived-in, without making it look artificial.
+
+Correct the perspective and straighten all vertical and horizontal lines so the room feels professionally photographed. Visually clean the image by removing small distractions, visual noise, and unnecessary clutter, while preserving the original styling and layout.
+
+Create the feeling of a beautiful real home photographed for an architecture and lifestyle magazine, where the interior and the waterfront city view work together as one premium living experience. Photorealistic result, natural colors, soft warm daylight, clean composition, premium editorial finish.
+
+light is to be a summer day at 2pm.
+the amboent light is clear and not to warm. keep the details of the chairs perfectly identical with 6 chairs , 3 for each part
