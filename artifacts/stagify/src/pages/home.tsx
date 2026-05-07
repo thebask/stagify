@@ -1,14 +1,32 @@
 import { Layout } from "@/components/layout";
-import { useListJobs, getListJobsQueryKey } from "@workspace/api-client-react";
+import { useListJobs, useDeleteJob, getListJobsQueryKey } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
-import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle } from "lucide-react";
+import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
 
 export function Home() {
   const { data: jobs, isLoading, isError } = useListJobs();
+  const deleteJob = useDeleteJob();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const handleDelete = async (e: React.MouseEvent, id: number, name: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!confirm(`Vuoi davvero eliminare il progetto "${name}"? Questa azione non può essere annullata.`)) return;
+    try {
+      await deleteJob.mutateAsync({ id });
+      queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+      toast({ title: "Progetto eliminato" });
+    } catch {
+      toast({ variant: "destructive", title: "Errore", description: "Impossibile eliminare il progetto." });
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -74,22 +92,34 @@ export function Home() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {jobs.map((job) => (
-            <Link key={job.id} href={`/jobs/${job.id}`} className="group rounded-xl border bg-card p-6 shadow-sm hover:shadow-md transition-all duration-300 hover:border-primary/20 flex flex-col" data-testid={`card-job-${job.id}`}>
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="font-serif text-xl font-medium group-hover:text-primary transition-colors line-clamp-1" title={job.name}>{job.name}</h3>
-                {getStatusBadge(job.status)}
-              </div>
-              <div className="mt-auto pt-6 flex items-center text-sm text-muted-foreground">
-                <div className="flex items-center gap-1.5 mr-6">
-                  <ImageIcon className="w-4 h-4 opacity-70" />
-                  <span>{job.photoCount} {job.photoCount === 1 ? 'foto' : 'foto'}</span>
+            <div key={job.id} className="relative group">
+              <Link href={`/jobs/${job.id}`} className="block rounded-xl border bg-card p-6 shadow-sm hover:shadow-md transition-all duration-300 hover:border-primary/20 flex flex-col" data-testid={`card-job-${job.id}`}>
+                <div className="flex justify-between items-start mb-4 gap-3">
+                  <h3 className="font-serif text-xl font-medium group-hover:text-primary transition-colors line-clamp-1 pr-10" title={job.name}>{job.name}</h3>
+                  {getStatusBadge(job.status)}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 opacity-70" />
-                  <span>{format(new Date(job.createdAt), "d MMM yyyy", { locale: it })}</span>
+                <div className="mt-auto pt-6 flex items-center text-sm text-muted-foreground">
+                  <div className="flex items-center gap-1.5 mr-6">
+                    <ImageIcon className="w-4 h-4 opacity-70" />
+                    <span>{job.photoCount} {job.photoCount === 1 ? 'foto' : 'foto'}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 opacity-70" />
+                    <span>{format(new Date(job.createdAt), "d MMM yyyy", { locale: it })}</span>
+                  </div>
                 </div>
-              </div>
-            </Link>
+              </Link>
+              <button
+                type="button"
+                onClick={(e) => handleDelete(e, job.id, job.name)}
+                disabled={deleteJob.isPending}
+                className="absolute bottom-5 right-5 w-9 h-9 rounded-full bg-white border border-transparent text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 disabled:opacity-50"
+                title="Elimina progetto"
+                data-testid={`btn-delete-job-${job.id}`}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
           ))}
         </div>
       )}
