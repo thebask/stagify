@@ -37,4 +37,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-STAGIFY_IMAGE_MODEL = "gpt-image-2"
+STAGIFY_IMAGE_MODEL = "gpt-image-1"
