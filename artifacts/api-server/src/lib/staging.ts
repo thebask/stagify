@@ -4,6 +4,7 @@ import { ObjectStorageService } from "./objectStorage";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { logger } from "./logger";
@@ -206,6 +207,29 @@ function pickEditModel(): string {
   return process.env.STAGIFY_IMAGE_MODEL ?? "gpt-image-1";
 }
 
+async function normalizeToPng(
+  filePath: string,
+  contentType: string,
+): Promise<{ buffer: Buffer; filename: string; type: string }> {
+  // OpenAI image edit endpoints (especially gpt-image-2) require PNG with
+  // RGBA-compatible mode. Convert anything else (JPEG/WEBP/HEIC) to PNG and
+  // cap the longest edge at 2048px to stay under upload limits.
+  if (contentType === "image/png") {
+    const meta = await sharp(filePath).metadata();
+    const max = Math.max(meta.width ?? 0, meta.height ?? 0);
+    if (max <= 2048) {
+      const buffer = await fs.promises.readFile(filePath);
+      return { buffer, filename: "image.png", type: "image/png" };
+    }
+  }
+  const buffer = await sharp(filePath)
+    .rotate()
+    .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
+    .png()
+    .toBuffer();
+  return { buffer, filename: "image.png", type: "image/png" };
+}
+
 async function editImageBuffer(
   filePath: string,
   contentType: string,
@@ -213,11 +237,10 @@ async function editImageBuffer(
   size: "1024x1024" | "1536x1024" | "1024x1536",
   quality: "low" | "medium" | "high" = "medium",
 ): Promise<Buffer> {
-  const file = await toFile(
-    fs.createReadStream(filePath),
-    path.basename(filePath),
-    { type: contentType },
-  );
+  const normalized = await normalizeToPng(filePath, contentType);
+  const file = await toFile(normalized.buffer, normalized.filename, {
+    type: normalized.type,
+  });
   const params: Record<string, unknown> = {
     model: pickEditModel(),
     image: file,
