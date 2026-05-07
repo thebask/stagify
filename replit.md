@@ -1,6 +1,6 @@
-# [Project name]
+# Stagify
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+App web in italiano per home staging fotografico AI: un agente immobiliare carica foto smartphone di stanze vuote o disordinate; Stagify analizza ogni foto (GPT-5.4 vision), costruisce un prompt parametrico con preambolo editoriale fisso + blocco dinamico per stanza, genera anteprime a bassa qualità (gpt-image-1), l'utente approva e poi vengono generate le versioni finali ad alta qualità con watermark "Foto virtualmente arredata".
 
 ## Run & Operate
 
@@ -22,15 +22,27 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `lib/api-spec/openapi.yaml` — contratto API (source of truth, da cui Orval genera hook + Zod)
+- `lib/db/src/schema/{jobs,photos}.ts` — schema DB (Drizzle)
+- `artifacts/api-server/src/routes/jobs.ts` — tutte le rotte job/photo
+- `artifacts/api-server/src/lib/staging.ts` — pipeline AI (vision + prompt + image edit)
+- `artifacts/api-server/src/lib/objectStorage.ts` — upload/download GCS via signer interno
+- `artifacts/stagify/src/pages/{home,new-job,job-details}.tsx` — UI principale
+- `artifacts/stagify/src/index.css` — palette editoriale (cream + olive) e tipografia (Fraunces serif + Plus Jakarta Sans)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Pipeline foto sequenziale per job (non parallela) per non saturare il rate limit del proxy AI integrations.
+- Stato di lavorazione vive sul `Job` (`analyzing|finalizing|previews_ready|finals_ready|error`); guardia 409 contro doppio avvio della stessa pipeline.
+- Content-type letto dai metadata GCS dell'oggetto e propagato fino a `toFile`/data-URL — niente assunzioni hard-coded di PNG.
+- Preambolo editoriale fisso + blocco dinamico per stanza assemblati in `staging.ts:buildPrompt`, ispirati agli esempi in `attached_assets/Pasted-Make-the-image-look-like-*`.
+- Frontend usa esclusivamente hook generati da `@workspace/api-client-react`; nessun `fetch` manuale.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Lista progetti con stato visivo, creazione nuovo progetto con drag-and-drop (max 10 foto).
+- Workspace job: griglia foto con stati per-foto, anteprime side-by-side before/after, approvazione/rigenerazione, generazione finali, download singolo o "Scarica tutte".
+- UI interamente in italiano; watermark "Foto virtualmente arredata" sotto ogni finale (disclosure legale immobiliare).
 
 ## User preferences
 
@@ -38,7 +50,11 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Dopo aver toccato `lib/api-spec/openapi.yaml`: lanciare `pnpm --filter @workspace/api-spec run codegen`, poi `pnpm run typecheck:libs` prima di typecheck-are gli artifact.
+- Dopo aver toccato `lib/db/src/schema/*`: `pnpm --filter @workspace/db run push`.
+- Modifiche al codice del server richiedono `restart_workflow "artifacts/api-server: API Server"` (non c'è hot reload, è una build esbuild).
+- Il modello immagine di default è `gpt-image-1`; override con env `STAGIFY_IMAGE_MODEL` se serve.
+- Le rotte `/jobs/:id/generate-{previews,finals}` rispondono 409 se il job è già in elaborazione — atteso, non un bug.
 
 ## Pointers
 

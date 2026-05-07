@@ -3,20 +3,23 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Stagify API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: Storage
+    description: Object storage upload and serving endpoints.
+  - name: jobs
+    description: Staging jobs and photos
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +27,259 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /storage/uploads/request-url:
+    post:
+      tags: [Storage]
+      operationId: requestUploadUrl
+      summary: Request a presigned URL for file upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: Presigned upload URL generated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/public-objects/{filePath}:
+    get:
+      tags: [Storage]
+      operationId: getPublicObject
+      summary: Serve a public asset
+      parameters:
+        - name: filePath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object content
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/objects/{objectPath}:
+    get:
+      tags: [Storage]
+      operationId: getStorageObject
+      summary: Serve an object entity
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object content
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List all staging jobs
+      responses:
+        "200":
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a new staging job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobBody"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a job with its photos
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job with photos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    delete:
+      operationId: deleteJob
+      tags: [jobs]
+      summary: Delete a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /jobs/{id}/photos:
+    post:
+      operationId: addJobPhoto
+      tags: [jobs]
+      summary: Register a photo uploaded to object storage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddPhotoBody"
+      responses:
+        "201":
+          description: Photo registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
+  /jobs/{id}/generate-previews:
+    post:
+      operationId: generateJobPreviews
+      tags: [jobs]
+      summary: Run vision analysis + low-quality preview generation for all photos in a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job updated with previews
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+  /jobs/{id}/generate-finals:
+    post:
+      operationId: generateJobFinals
+      tags: [jobs]
+      summary: Generate high-quality finals for approved photos
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job updated with finals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+  /photos/{id}/approve:
+    post:
+      operationId: approvePhoto
+      tags: [jobs]
+      summary: Toggle approval for a photo preview
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovePhotoBody"
+      responses:
+        "200":
+          description: Updated photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
+  /photos/{id}/regenerate-preview:
+    post:
+      operationId: regeneratePhotoPreview
+      tags: [jobs]
+      summary: Re-run vision + low-quality preview for a single photo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +287,141 @@ components:
       properties:
         status:
           type: string
+      required: [status]
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        size:
+          type: integer
+          minimum: 1
+        contentType:
+          type: string
+          minLength: 1
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+        objectPath:
+          type: string
+        metadata:
+          $ref: "#/components/schemas/UploadUrlRequest"
+    Job:
+      type: object
+      required: [id, name, status, photoCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        status:
+          type: string
+          description: "draft | analyzing | previews_ready | finalizing | finals_ready | error"
+        photoCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Photo:
+      type: object
       required:
+        - id
+        - jobId
+        - originalPath
+        - originalName
         - status
-
+        - approved
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        originalPath:
+          type: string
+        originalName:
+          type: string
+        previewPath:
+          type: string
+          nullable: true
+        finalPath:
+          type: string
+          nullable: true
+        status:
+          type: string
+          description: "uploaded | analyzing | preview_ready | finalizing | final_ready | error"
+        errorMessage:
+          type: string
+          nullable: true
+        prompt:
+          type: string
+          nullable: true
+        approved:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    JobWithPhotos:
+      type: object
+      required: [id, name, status, photoCount, createdAt, updatedAt, photos]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        status:
+          type: string
+        photoCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/Photo"
+    CreateJobBody:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    AddPhotoBody:
+      type: object
+      required: [originalPath, originalName]
+      properties:
+        originalPath:
+          type: string
+          minLength: 1
+        originalName:
+          type: string
+          minLength: 1
+    ApprovePhotoBody:
+      type: object
+      required: [approved]
+      properties:
+        approved:
+          type: boolean

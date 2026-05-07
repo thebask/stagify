@@ -1,0 +1,341 @@
+import { useState } from "react";
+import { Layout } from "@/components/layout";
+import { useRoute } from "wouter";
+import { 
+  useGetJob, 
+  useGenerateJobPreviews, 
+  useGenerateJobFinals, 
+  useApprovePhoto, 
+  useRegeneratePhotoPreview,
+  useDeleteJob,
+  getGetJobQueryKey,
+  getListJobsQueryKey
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, ArrowRight, Loader2, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { it } from "date-fns/locale";
+import { cn } from "@/lib/utils";
+
+// Helper to construct storage URLs
+const getImageUrl = (path: string | null) => {
+  if (!path) return "";
+  // path from DB starts with /objects/
+  return `${import.meta.env.BASE_URL}api/storage${path}`;
+};
+
+export function JobDetails() {
+  const [, params] = useRoute("/jobs/:id");
+  const jobId = parseInt(params?.id || "0", 10);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: job, isLoading, isError } = useGetJob(jobId, {
+    query: {
+      enabled: !!jobId,
+      queryKey: getGetJobQueryKey(jobId),
+      // Poll every 3s if analyzing or finalizing
+      refetchInterval: (query) => {
+        const status = query.state.data?.status;
+        return status === "analyzing" || status === "finalizing" ? 3000 : false;
+      }
+    }
+  });
+
+  const generatePreviews = useGenerateJobPreviews();
+  const generateFinals = useGenerateJobFinals();
+  const approvePhoto = useApprovePhoto();
+  const regeneratePreview = useRegeneratePhotoPreview();
+  const deleteJob = useDeleteJob();
+
+  const handleGeneratePreviews = async () => {
+    try {
+      await generatePreviews.mutateAsync({ id: jobId });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Analisi avviata", description: "L'IA sta elaborando le tue foto." });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Impossibile avviare la generazione." });
+    }
+  };
+
+  const handleGenerateFinals = async () => {
+    try {
+      await generateFinals.mutateAsync({ id: jobId });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Generazione finali avviata", description: "Creazione rendering ad alta risoluzione in corso." });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Impossibile avviare la generazione finali." });
+    }
+  };
+
+  const handleApprove = async (photoId: number, approved: boolean) => {
+    try {
+      await approvePhoto.mutateAsync({ id: photoId, data: { approved } });
+      // Invalidate to refresh UI immediately
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Azione non completata." });
+    }
+  };
+
+  const handleRegenerate = async (photoId: number) => {
+    try {
+      await regeneratePreview.mutateAsync({ id: photoId });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Rigenerazione", description: "Nuova proposta in elaborazione." });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Impossibile rigenerare." });
+    }
+  };
+
+  const handleDownload = (url: string, filename: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stagify_${filename}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <Skeleton className="h-10 w-1/3 mb-4" />
+        <Skeleton className="h-6 w-1/4 mb-12" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <Skeleton className="h-80 w-full rounded-xl" />
+          <Skeleton className="h-80 w-full rounded-xl" />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (isError || !job) {
+    return (
+      <Layout>
+        <div className="text-center py-20 bg-muted/30 rounded-2xl">
+          <h2 className="text-2xl font-serif mb-2">Progetto non trovato</h2>
+          <p className="text-muted-foreground">Impossibile caricare i dettagli di questo progetto.</p>
+        </div>
+      </Layout>
+    );
+  }
+
+  const isUploaded = job.status === "draft" || job.status === "uploaded";
+  const isAnalyzing = job.status === "analyzing";
+  const isPreviewsReady = job.status === "previews_ready";
+  const isFinalizing = job.status === "finalizing";
+  const isFinalsReady = job.status === "finals_ready";
+
+  const hasApprovedPhotos = job.photos.some(p => p.approved === 1);
+
+  return (
+    <Layout>
+      <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <h1 className="text-4xl font-serif text-foreground">{job.name}</h1>
+            {isAnalyzing && <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-none"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Analisi in corso</Badge>}
+            {isFinalizing && <Badge className="bg-primary/20 text-primary hover:bg-primary/20 border-none"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Rendering finale...</Badge>}
+            {isFinalsReady && <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-none">Completato</Badge>}
+          </div>
+          <p className="text-muted-foreground text-sm">
+            {job.photoCount} foto • Caricato il {format(new Date(job.createdAt), "d MMMM yyyy", { locale: it })}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {isUploaded && (
+            <Button 
+              size="lg" 
+              onClick={handleGeneratePreviews}
+              disabled={generatePreviews.isPending || job.photos.length === 0}
+              className="shadow-sm"
+              data-testid="btn-generate-previews"
+            >
+              <Wand2 className="w-4 h-4 mr-2" />
+              Genera anteprime
+            </Button>
+          )}
+
+          {isPreviewsReady && (
+            <Button 
+              size="lg" 
+              onClick={handleGenerateFinals}
+              disabled={generateFinals.isPending || !hasApprovedPhotos}
+              className="shadow-sm"
+              data-testid="btn-generate-finals"
+            >
+              <Check className="w-4 h-4 mr-2" />
+              Genera versioni finali
+            </Button>
+          )}
+
+          {isFinalsReady && (
+            <Button 
+              size="lg" 
+              variant="outline"
+              className="shadow-sm border-primary/20 text-primary hover:bg-primary/5"
+              onClick={async () => {
+                const finals = (job?.photos ?? []).filter(p => p.finalPath);
+                for (const p of finals) {
+                  handleDownload(getImageUrl(p.finalPath ?? null), p.originalName);
+                  await new Promise(r => setTimeout(r, 400));
+                }
+              }}
+              data-testid="btn-download-all"
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Scarica tutte
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {isAnalyzing && (
+        <div className="bg-primary/5 border border-primary/10 rounded-xl p-8 text-center mb-12 animate-in fade-in slide-in-from-bottom-4">
+          <div className="inline-flex w-16 h-16 bg-white rounded-full items-center justify-center shadow-sm mb-4">
+            <Wand2 className="w-8 h-8 text-primary animate-pulse" />
+          </div>
+          <h3 className="text-xl font-serif mb-2">L'IA sta analizzando gli spazi</h3>
+          <p className="text-muted-foreground max-w-lg mx-auto">
+            Stiamo pulendo il disordine, correggendo la prospettiva e selezionando l'arredamento più adatto per valorizzare questi ambienti. Richiederà circa un minuto.
+          </p>
+        </div>
+      )}
+
+      {isFinalizing && (
+        <div className="bg-primary/5 border border-primary/10 rounded-xl p-8 text-center mb-12 animate-in fade-in slide-in-from-bottom-4">
+          <div className="inline-flex w-16 h-16 bg-white rounded-full items-center justify-center shadow-sm mb-4">
+            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+          </div>
+          <h3 className="text-xl font-serif mb-2">Generazione rendering in alta qualità</h3>
+          <p className="text-muted-foreground max-w-lg mx-auto">
+            Stiamo applicando texture fotorealistiche, illuminazione naturale e ombre morbide. Questo processo crea immagini pronte per le riviste immobiliari.
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-10">
+        {job.photos.map((photo, idx) => (
+          <div 
+            key={photo.id} 
+            className="flex flex-col animate-in fade-in slide-in-from-bottom-8"
+            style={{ animationDelay: `${idx * 150}ms`, animationFillMode: 'both' }}
+            data-testid={`photo-card-${photo.id}`}
+          >
+            <div className="relative bg-muted rounded-xl overflow-hidden shadow-sm border mb-4 aspect-[4/3] group">
+              {/* Original image always available */}
+              {(isUploaded || isAnalyzing) && (
+                <img 
+                  src={getImageUrl(photo.originalPath)} 
+                  alt="Original" 
+                  className="w-full h-full object-cover"
+                />
+              )}
+
+              {/* Before/After Split View for Previews and Finals */}
+              {(isPreviewsReady || isFinalsReady || photo.status === 'preview_ready' || photo.status === 'final_ready') && photo.previewPath && (
+                <div className="absolute inset-0 flex">
+                  {/* Before (Left Half) */}
+                  <div className="w-1/2 relative overflow-hidden border-r border-white/20">
+                    <img 
+                      src={getImageUrl(photo.originalPath)} 
+                      alt="Before" 
+                      className="absolute inset-0 w-[200%] max-w-none h-full object-cover"
+                    />
+                    <div className="absolute top-3 left-3 bg-black/50 text-white text-xs px-2 py-1 rounded backdrop-blur-sm">Prima</div>
+                  </div>
+                  {/* After (Right Half) */}
+                  <div className="w-1/2 relative overflow-hidden">
+                    <img 
+                      src={getImageUrl(isFinalsReady && photo.finalPath ? photo.finalPath : photo.previewPath)} 
+                      alt="After" 
+                      className="absolute inset-0 w-[200%] max-w-none h-full object-cover -translate-x-1/2"
+                    />
+                    <div className="absolute top-3 right-3 bg-primary text-white text-xs px-2 py-1 rounded backdrop-blur-sm">Dopo</div>
+                  </div>
+                </div>
+              )}
+
+              {/* Photo Status Overlays */}
+              {photo.status === 'analyzing' && (
+                <div className="absolute inset-0 bg-background/50 backdrop-blur-sm flex flex-col items-center justify-center">
+                  <Loader2 className="w-8 h-8 text-primary animate-spin mb-2" />
+                  <span className="text-sm font-medium">Analisi...</span>
+                </div>
+              )}
+
+              {photo.status === 'error' && (
+                <div className="absolute inset-0 bg-destructive/10 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+                  <AlertCircle className="w-10 h-10 text-destructive mb-2" />
+                  <span className="text-sm font-medium text-destructive mb-1">Elaborazione fallita</span>
+                  <span className="text-xs text-destructive/80">{photo.errorMessage}</span>
+                </div>
+              )}
+
+              {/* Final Watermark */}
+              {isFinalsReady && photo.finalPath && (
+                <div className="absolute bottom-2 right-3 text-[10px] text-white/70 drop-shadow-md tracking-wider uppercase">
+                  Foto virtualmente arredata
+                </div>
+              )}
+            </div>
+
+            {/* Controls */}
+            {isPreviewsReady && (
+              <div className="flex items-center justify-between mt-2">
+                <div className="flex gap-2">
+                  <Button 
+                    variant={photo.approved === 1 ? "default" : "outline"} 
+                    size="sm"
+                    onClick={() => handleApprove(photo.id, photo.approved !== 1)}
+                    className={cn(
+                      "transition-all", 
+                      photo.approved === 1 ? "bg-green-600 hover:bg-green-700 shadow-sm" : ""
+                    )}
+                    data-testid={`btn-approve-${photo.id}`}
+                  >
+                    <Check className="w-4 h-4 mr-2" />
+                    {photo.approved === 1 ? "Approvata" : "Approva"}
+                  </Button>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => handleRegenerate(photo.id)}
+                    disabled={regeneratePreview.isPending}
+                    data-testid={`btn-regenerate-${photo.id}`}
+                  >
+                    <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
+                    Rigenera
+                  </Button>
+                </div>
+                {photo.approved === 1 && (
+                  <span className="text-sm text-green-600 font-medium">Pronta per finale</span>
+                )}
+              </div>
+            )}
+
+            {isFinalsReady && photo.finalPath && (
+              <div className="flex justify-end mt-2">
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => handleDownload(getImageUrl(photo.finalPath ?? null), photo.originalName)}
+                  data-testid={`btn-download-${photo.id}`}
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Scarica alta risoluzione
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </Layout>
+  );
+}
