@@ -942,6 +942,90 @@ export const useGenerateJobFinals = <
 };
 
 /**
+ * @summary Delete a single photo from a job
+ */
+export const getDeletePhotoUrl = (id: number) => {
+  return `/api/photos/${id}`;
+};
+
+export const deletePhoto = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeletePhotoUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeletePhotoMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePhoto>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deletePhoto>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deletePhoto"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deletePhoto>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deletePhoto(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeletePhotoMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deletePhoto>>
+>;
+
+export type DeletePhotoMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Delete a single photo from a job
+ */
+export const useDeletePhoto = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePhoto>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deletePhoto>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeletePhotoMutationOptions(options));
+};
+
+/**
  * @summary Toggle approval for a photo preview
  */
 export const getApprovePhotoUrl = (id: number) => {

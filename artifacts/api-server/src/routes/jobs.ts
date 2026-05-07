@@ -60,6 +60,15 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     res.status(400).json({ error: "Invalid body" });
     return;
   }
+  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+  if (!job) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (job.status === "analyzing" || job.status === "finalizing") {
+    res.status(409).json({ error: "Job is currently processing" });
+    return;
+  }
   const normalized = storage.normalizeObjectEntityPath(parsed.data.originalPath);
   const [created] = await db
     .insert(photos)
@@ -251,6 +260,31 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
   })();
   const refreshed = await loadJobWithPhotos(id);
   res.json(refreshed);
+});
+
+router.delete("/photos/:id", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [photo] = await db.select().from(photos).where(eq(photos.id, id)).limit(1);
+  if (!photo) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const [job] = await db.select().from(jobs).where(eq(jobs.id, photo.jobId)).limit(1);
+  if (job && (job.status === "analyzing" || job.status === "finalizing")) {
+    res.status(409).json({ error: "Job is currently processing" });
+    return;
+  }
+  await db.delete(photos).where(eq(photos.id, id));
+  const remaining = await db.select().from(photos).where(eq(photos.jobId, photo.jobId));
+  await db
+    .update(jobs)
+    .set({ photoCount: remaining.length, updatedAt: new Date() })
+    .where(eq(jobs.id, photo.jobId));
+  res.status(204).end();
 });
 
 router.post("/photos/:id/approve", async (req: Request, res: Response) => {

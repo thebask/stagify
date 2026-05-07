@@ -30,8 +30,3 @@ externalPort = 80
 [[ports]]
 localPort = 23820
 externalPort = 3000
-
-[userenv]
-
-[userenv.shared]
-STAGIFY_IMAGE_MODEL = "gpt-image-2"

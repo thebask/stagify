@@ -1,22 +1,23 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Layout } from "@/components/layout";
 import { useRoute } from "wouter";
-import { 
-  useGetJob, 
-  useGenerateJobPreviews, 
-  useGenerateJobFinals, 
-  useApprovePhoto, 
+import {
+  useGetJob,
+  useGenerateJobPreviews,
+  useGenerateJobFinals,
+  useApprovePhoto,
   useRegeneratePhotoPreview,
-  useDeleteJob,
+  useDeletePhoto,
+  useAddJobPhoto,
   getGetJobQueryKey,
-  getListJobsQueryKey
 } from "@workspace/api-client-react";
+import { useUpload } from "@workspace/object-storage-web";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, ArrowRight, Loader2, Trash2 } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud } from "lucide-react";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,11 @@ export function JobDetails() {
   const generateFinals = useGenerateJobFinals();
   const approvePhoto = useApprovePhoto();
   const regeneratePreview = useRegeneratePhotoPreview();
-  const deleteJob = useDeleteJob();
+  const deletePhoto = useDeletePhoto();
+  const addPhoto = useAddJobPhoto();
+  const { uploadFile } = useUpload();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
 
   const handleGeneratePreviews = async () => {
     try {
@@ -92,6 +97,44 @@ export function JobDetails() {
     }
   };
 
+  const handleDeletePhoto = async (photoId: number) => {
+    if (!confirm("Eliminare questa foto dal progetto?")) return;
+    try {
+      await deletePhoto.mutateAsync({ id: photoId });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Foto eliminata" });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Impossibile eliminare la foto. Il progetto potrebbe essere in elaborazione." });
+    }
+  };
+
+  const handleAddFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+    if (files.length === 0) {
+      toast({ variant: "destructive", title: "Formato non supportato", description: "Solo immagini JPEG/PNG." });
+      return;
+    }
+    setUploading(true);
+    try {
+      for (const file of files) {
+        const uploaded = await uploadFile(file);
+        if (!uploaded?.objectPath) throw new Error("Upload fallito");
+        await addPhoto.mutateAsync({
+          id: jobId,
+          data: { originalPath: uploaded.objectPath, originalName: file.name },
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Foto aggiunte", description: `${files.length} foto caricate. Lancia "Genera anteprime" per processarle.` });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Caricamento non completato." });
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleDownload = (url: string, filename: string) => {
     const a = document.createElement('a');
     a.href = url;
@@ -130,8 +173,11 @@ export function JobDetails() {
   const isPreviewsReady = job.status === "previews_ready";
   const isFinalizing = job.status === "finalizing";
   const isFinalsReady = job.status === "finals_ready";
+  const isProcessing = isAnalyzing || isFinalizing;
+  const canMutatePhotos = !isProcessing;
 
   const hasApprovedPhotos = job.photos.some(p => p.approved === 1);
+  const photoLimitReached = job.photos.length >= 10;
 
   return (
     <Layout>
@@ -149,7 +195,30 @@ export function JobDetails() {
         </div>
 
         <div className="flex items-center gap-3">
-          {isUploaded && (
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/jpeg,image/png"
+            className="hidden"
+            onChange={(e) => handleAddFiles(e.target.files)}
+          />
+          {canMutatePhotos && !isFinalsReady && (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading || photoLimitReached}
+              className="shadow-sm"
+              data-testid="btn-add-photos"
+              title={photoLimitReached ? "Limite di 10 foto per progetto" : undefined}
+            >
+              {uploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+              Aggiungi foto
+            </Button>
+          )}
+
+          {(isUploaded || (isPreviewsReady && job.photos.some(p => p.status === "uploaded" || p.status === "error"))) && (
             <Button 
               size="lg" 
               onClick={handleGeneratePreviews}
@@ -158,7 +227,7 @@ export function JobDetails() {
               data-testid="btn-generate-previews"
             >
               <Wand2 className="w-4 h-4 mr-2" />
-              Genera anteprime
+              {isPreviewsReady ? "Analizza nuove foto" : "Genera anteprime"}
             </Button>
           )}
 
@@ -284,10 +353,24 @@ export function JobDetails() {
                   Foto virtualmente arredata
                 </div>
               )}
+
+              {/* Delete button (overlay top-right) */}
+              {canMutatePhotos && photo.status !== "analyzing" && photo.status !== "finalizing" && (
+                <button
+                  type="button"
+                  onClick={() => handleDeletePhoto(photo.id)}
+                  disabled={deletePhoto.isPending}
+                  className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 hover:bg-destructive hover:text-white text-muted-foreground flex items-center justify-center shadow-md backdrop-blur-sm transition-colors disabled:opacity-50"
+                  title="Elimina foto"
+                  data-testid={`btn-delete-photo-${photo.id}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
             {/* Controls */}
-            {isPreviewsReady && (
+            {isPreviewsReady && photo.previewPath && (
               <div className="flex items-center justify-between mt-2">
                 <div className="flex gap-2">
                   <Button 
@@ -320,6 +403,21 @@ export function JobDetails() {
               </div>
             )}
 
+            {photo.status === "error" && canMutatePhotos && (
+              <div className="flex justify-end mt-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleRegenerate(photo.id)}
+                  disabled={regeneratePreview.isPending}
+                  data-testid={`btn-retry-${photo.id}`}
+                >
+                  <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
+                  Riprova analisi
+                </Button>
+              </div>
+            )}
+
             {isFinalsReady && photo.finalPath && (
               <div className="flex justify-end mt-2">
                 <Button 
@@ -335,6 +433,24 @@ export function JobDetails() {
             )}
           </div>
         ))}
+
+        {canMutatePhotos && !isFinalsReady && !photoLimitReached && (
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="aspect-[4/3] rounded-xl border-2 border-dashed border-muted-foreground/30 hover:border-primary/50 hover:bg-primary/5 transition-colors flex flex-col items-center justify-center text-muted-foreground hover:text-primary disabled:opacity-50"
+            data-testid="btn-add-photos-tile"
+          >
+            {uploading ? (
+              <Loader2 className="w-10 h-10 animate-spin mb-3" />
+            ) : (
+              <UploadCloud className="w-10 h-10 mb-3" />
+            )}
+            <span className="font-medium">{uploading ? "Caricamento..." : "Aggiungi foto"}</span>
+            <span className="text-xs mt-1">{job.photos.length}/10</span>
+          </button>
+        )}
       </div>
     </Layout>
   );

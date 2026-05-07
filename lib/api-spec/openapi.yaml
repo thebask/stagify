@@ -237,6 +237,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JobWithPhotos"
+  /photos/{id}:
+    delete:
+      operationId: deletePhoto
+      tags: [jobs]
+      summary: Delete a single photo from a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Job is currently processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /photos/{id}/approve:
     post:
       operationId: approvePhoto

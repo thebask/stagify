@@ -203,6 +203,13 @@ export const GenerateJobFinalsResponse = zod.object({
 });
 
 /**
+ * @summary Delete a single photo from a job
+ */
+export const DeletePhotoParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary Toggle approval for a photo preview
  */
 export const ApprovePhotoParams = zod.object({
