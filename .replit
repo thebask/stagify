@@ -28,6 +28,10 @@ localPort = 8081
 externalPort = 80
 
 [[ports]]
+localPort = 8082
+externalPort = 3001
+
+[[ports]]
 localPort = 23820
 externalPort = 3000
 
@@ -37,4 +41,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-STAGIFY_IMAGE_MODEL = "gpt-image-1"
+STAGIFY_IMAGE_MODEL = "gpt-image-2"
