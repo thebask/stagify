@@ -289,157 +289,159 @@ export function JobDetails() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-10">
-        {job.photos.map((photo, idx) => (
-          <div 
-            key={photo.id} 
-            className="flex flex-col animate-in fade-in slide-in-from-bottom-8"
-            style={{ animationDelay: `${idx * 150}ms`, animationFillMode: 'both' }}
-            data-testid={`photo-card-${photo.id}`}
-          >
-            <div className="relative bg-muted rounded-xl overflow-hidden shadow-sm border mb-4 aspect-[4/3] group">
-              {/* Original image always available */}
-              {(isUploaded || isAnalyzing) && (
-                <img 
-                  src={getImageUrl(photo.originalPath)} 
-                  alt="Original" 
-                  className="w-full h-full object-cover"
-                />
-              )}
-
-              {/* Before/After Split View for Previews and Finals */}
-              {(isPreviewsReady || isFinalsReady || photo.status === 'preview_ready' || photo.status === 'final_ready') && photo.previewPath && (
-                <div className="absolute inset-0 flex">
-                  {/* Before (Left Half) */}
-                  <div className="w-1/2 relative overflow-hidden border-r border-white/20">
-                    <img 
-                      src={getImageUrl(photo.originalPath)} 
-                      alt="Before" 
-                      className="absolute inset-0 w-[200%] max-w-none h-full object-cover"
-                    />
-                    <div className="absolute top-3 left-3 bg-black/50 text-white text-xs px-2 py-1 rounded backdrop-blur-sm">Prima</div>
-                  </div>
-                  {/* After (Right Half) */}
-                  <div className="w-1/2 relative overflow-hidden">
-                    <img 
-                      src={getImageUrl(isFinalsReady && photo.finalPath ? photo.finalPath : photo.previewPath)} 
-                      alt="After" 
-                      className="absolute inset-0 w-[200%] max-w-none h-full object-cover -translate-x-1/2"
-                    />
-                    <div className="absolute top-3 right-3 bg-primary text-white text-xs px-2 py-1 rounded backdrop-blur-sm">Dopo</div>
-                  </div>
+      <div className="flex flex-col gap-10">
+        {job.photos.map((photo, idx) => {
+          const hasComparison = !!photo.previewPath;
+          const afterPath = photo.finalPath ?? photo.previewPath;
+          const downloadablePath = photo.finalPath ?? (photo.approved === 1 ? photo.previewPath : null);
+          const isFinal = !!photo.finalPath;
+          return (
+            <div
+              key={photo.id}
+              className="flex flex-col bg-white rounded-2xl border shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-8"
+              style={{ animationDelay: `${idx * 100}ms`, animationFillMode: 'both' }}
+              data-testid={`photo-card-${photo.id}`}
+            >
+              <div className="flex items-center justify-between px-5 py-3 border-b bg-muted/20">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-sm font-medium text-foreground truncate">{photo.originalName}</span>
+                  {photo.approved === 1 && (
+                    <span className="text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">Approvata</span>
+                  )}
+                  {photo.status === 'analyzing' && (
+                    <span className="text-xs text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>In analisi</span>
+                  )}
+                  {photo.status === 'error' && (
+                    <span className="text-xs text-destructive bg-destructive/10 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><AlertCircle className="w-3 h-3 mr-1"/>Errore</span>
+                  )}
                 </div>
-              )}
-
-              {/* Photo Status Overlays */}
-              {photo.status === 'analyzing' && (
-                <div className="absolute inset-0 bg-background/50 backdrop-blur-sm flex flex-col items-center justify-center">
-                  <Loader2 className="w-8 h-8 text-primary animate-spin mb-2" />
-                  <span className="text-sm font-medium">Analisi...</span>
-                </div>
-              )}
-
-              {photo.status === 'error' && (
-                <div className="absolute inset-0 bg-destructive/10 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
-                  <AlertCircle className="w-10 h-10 text-destructive mb-2" />
-                  <span className="text-sm font-medium text-destructive mb-1">Elaborazione fallita</span>
-                  <span className="text-xs text-destructive/80">{photo.errorMessage}</span>
-                </div>
-              )}
-
-              {/* Final Watermark */}
-              {isFinalsReady && photo.finalPath && (
-                <div className="absolute bottom-2 right-3 text-[10px] text-white/70 drop-shadow-md tracking-wider uppercase">
-                  Foto virtualmente arredata
-                </div>
-              )}
-
-              {/* Delete button (overlay top-right) */}
-              {canMutatePhotos && photo.status !== "analyzing" && photo.status !== "finalizing" && (
-                <button
-                  type="button"
-                  onClick={() => handleDeletePhoto(photo.id)}
-                  disabled={deletePhoto.isPending}
-                  className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 hover:bg-destructive hover:text-white text-muted-foreground flex items-center justify-center shadow-md backdrop-blur-sm transition-colors disabled:opacity-50"
-                  title="Elimina foto"
-                  data-testid={`btn-delete-photo-${photo.id}`}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {/* Controls */}
-            {isPreviewsReady && photo.previewPath && (
-              <div className="flex items-center justify-between mt-2">
-                <div className="flex gap-2">
-                  <Button 
-                    variant={photo.approved === 1 ? "default" : "outline"} 
-                    size="sm"
-                    onClick={() => handleApprove(photo.id, photo.approved !== 1)}
-                    className={cn(
-                      "transition-all", 
-                      photo.approved === 1 ? "bg-green-600 hover:bg-green-700 shadow-sm" : ""
-                    )}
-                    data-testid={`btn-approve-${photo.id}`}
+                {canMutatePhotos && photo.status !== "analyzing" && photo.status !== "finalizing" && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePhoto(photo.id)}
+                    disabled={deletePhoto.isPending}
+                    className="text-muted-foreground hover:text-destructive p-2 rounded-md transition-colors disabled:opacity-50"
+                    title="Elimina foto"
+                    data-testid={`btn-delete-photo-${photo.id}`}
                   >
-                    <Check className="w-4 h-4 mr-2" />
-                    {photo.approved === 1 ? "Approvata" : "Approva"}
-                  </Button>
-                  <Button 
-                    variant="ghost" 
-                    size="sm"
-                    onClick={() => handleRegenerate(photo.id)}
-                    disabled={regeneratePreview.isPending}
-                    data-testid={`btn-regenerate-${photo.id}`}
-                  >
-                    <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
-                    Rigenera
-                  </Button>
-                </div>
-                {photo.approved === 1 && (
-                  <span className="text-sm text-green-600 font-medium">Pronta per finale</span>
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 )}
               </div>
-            )}
 
-            {photo.status === "error" && canMutatePhotos && (
-              <div className="flex justify-end mt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleRegenerate(photo.id)}
-                  disabled={regeneratePreview.isPending}
-                  data-testid={`btn-retry-${photo.id}`}
-                >
-                  <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
-                  Riprova analisi
-                </Button>
-              </div>
-            )}
+              {hasComparison ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-border">
+                  <div className="relative bg-muted aspect-[4/3]">
+                    <img
+                      src={getImageUrl(photo.originalPath)}
+                      alt="Prima"
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <div className="absolute top-3 left-3 bg-black/60 text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase">Prima</div>
+                  </div>
+                  <div className="relative bg-muted aspect-[4/3]">
+                    <img
+                      src={getImageUrl(afterPath ?? null)}
+                      alt="Dopo"
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <div className="absolute top-3 left-3 bg-primary text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase">Dopo</div>
+                    {isFinal && (
+                      <div className="absolute bottom-2 right-3 text-[10px] text-white/80 drop-shadow-md tracking-wider uppercase">
+                        Foto virtualmente arredata
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="relative bg-muted aspect-[16/9]">
+                  <img
+                    src={getImageUrl(photo.originalPath)}
+                    alt="Originale"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  {photo.status === 'analyzing' && (
+                    <div className="absolute inset-0 bg-background/60 backdrop-blur-sm flex flex-col items-center justify-center">
+                      <Loader2 className="w-10 h-10 text-primary animate-spin mb-2" />
+                      <span className="text-sm font-medium">L'IA sta arredando questa stanza...</span>
+                    </div>
+                  )}
+                  {photo.status === 'error' && (
+                    <div className="absolute inset-0 bg-destructive/10 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+                      <AlertCircle className="w-10 h-10 text-destructive mb-2" />
+                      <span className="text-sm font-medium text-destructive mb-1">Elaborazione fallita</span>
+                      <span className="text-xs text-destructive/80 max-w-md">{photo.errorMessage}</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
-            {isFinalsReady && photo.finalPath && (
-              <div className="flex justify-end mt-2">
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => handleDownload(getImageUrl(photo.finalPath ?? null), photo.originalName)}
-                  data-testid={`btn-download-${photo.id}`}
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Scarica alta risoluzione
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t bg-muted/10">
+                <div className="flex flex-wrap gap-2">
+                  {hasComparison && photo.status !== 'finalizing' && canMutatePhotos && (
+                    <>
+                      <Button
+                        variant={photo.approved === 1 ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => handleApprove(photo.id, photo.approved !== 1)}
+                        className={cn(
+                          "transition-all",
+                          photo.approved === 1 ? "bg-green-600 hover:bg-green-700 shadow-sm" : ""
+                        )}
+                        data-testid={`btn-approve-${photo.id}`}
+                      >
+                        <Check className="w-4 h-4 mr-2" />
+                        {photo.approved === 1 ? "Approvata" : "Approva"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRegenerate(photo.id)}
+                        disabled={regeneratePreview.isPending}
+                        data-testid={`btn-regenerate-${photo.id}`}
+                      >
+                        <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
+                        Rigenera
+                      </Button>
+                    </>
+                  )}
+                  {photo.status === "error" && canMutatePhotos && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRegenerate(photo.id)}
+                      disabled={regeneratePreview.isPending}
+                      data-testid={`btn-retry-${photo.id}`}
+                    >
+                      <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
+                      Riprova analisi
+                    </Button>
+                  )}
+                </div>
+
+                {downloadablePath && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownload(getImageUrl(downloadablePath), photo.originalName)}
+                    className="border-primary/30 text-primary hover:bg-primary/5"
+                    data-testid={`btn-download-${photo.id}`}
+                  >
+                    <Download className="w-4 h-4 mr-2" />
+                    {isFinal ? "Salva alta risoluzione" : "Salva nella gallery"}
+                  </Button>
+                )}
               </div>
-            )}
-          </div>
-        ))}
+            </div>
+          );
+        })}
 
         {canMutatePhotos && !isFinalsReady && !photoLimitReached && (
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="aspect-[4/3] rounded-xl border-2 border-dashed border-muted-foreground/30 hover:border-primary/50 hover:bg-primary/5 transition-colors flex flex-col items-center justify-center text-muted-foreground hover:text-primary disabled:opacity-50"
+            className="rounded-2xl border-2 border-dashed border-muted-foreground/30 hover:border-primary/50 hover:bg-primary/5 transition-colors flex flex-col items-center justify-center py-16 text-muted-foreground hover:text-primary disabled:opacity-50"
             data-testid="btn-add-photos-tile"
           >
             {uploading ? (
@@ -447,7 +449,7 @@ export function JobDetails() {
             ) : (
               <UploadCloud className="w-10 h-10 mb-3" />
             )}
-            <span className="font-medium">{uploading ? "Caricamento..." : "Aggiungi foto"}</span>
+            <span className="font-medium">{uploading ? "Caricamento..." : "Aggiungi altre foto"}</span>
             <span className="text-xs mt-1">{job.photos.length}/10</span>
           </button>
         )}
