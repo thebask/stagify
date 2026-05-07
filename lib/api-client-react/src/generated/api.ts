@@ -774,6 +774,90 @@ export const useAddJobPhoto = <
 };
 
 /**
+ * @summary Force-stop a stuck analyzing/finalizing job
+ */
+export const getCancelJobUrl = (id: number) => {
+  return `/api/jobs/${id}/cancel`;
+};
+
+export const cancelJob = async (
+  id: number,
+  options?: RequestInit,
+): Promise<JobWithPhotos> => {
+  return customFetch<JobWithPhotos>(getCancelJobUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getCancelJobMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelJob>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cancelJob>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["cancelJob"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cancelJob>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return cancelJob(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CancelJobMutationResult = NonNullable<
+  Awaited<ReturnType<typeof cancelJob>>
+>;
+
+export type CancelJobMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Force-stop a stuck analyzing/finalizing job
+ */
+export const useCancelJob = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelJob>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof cancelJob>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getCancelJobMutationOptions(options));
+};
+
+/**
  * @summary Run vision analysis + low-quality preview generation for all photos in a job
  */
 export const getGenerateJobPreviewsUrl = (id: number) => {

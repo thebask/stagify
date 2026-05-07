@@ -201,6 +201,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Photo"
+  /jobs/{id}/cancel:
+    post:
+      operationId: cancelJob
+      tags: [jobs]
+      summary: Force-stop a stuck analyzing/finalizing job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /jobs/{id}/generate-previews:
     post:
       operationId: generateJobPreviews

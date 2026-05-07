@@ -54,7 +54,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 - Dopo aver toccato `lib/db/src/schema/*`: `pnpm --filter @workspace/db run push`.
 - Modifiche al codice del server richiedono `restart_workflow "artifacts/api-server: API Server"` (non c'è hot reload, è una build esbuild).
 - Il modello immagine di default è `gpt-image-1`; override con env `STAGIFY_IMAGE_MODEL` se serve.
-- Le rotte `/jobs/:id/generate-{previews,finals}` e `DELETE /photos/:id` rispondono 409 se il job è già in elaborazione — atteso, non un bug.
+- Le rotte `/jobs/:id/generate-{previews,finals}` e `DELETE /photos/:id` rispondono 409 se il job è già in elaborazione — atteso, non un bug. Per uscire dallo stato bloccato c'è `POST /jobs/:id/cancel`.
+- Le pipeline AI girano in background nel processo Node: se il server viene riavviato durante un'elaborazione i job restano in `analyzing`/`finalizing` per sempre. Recovery automatico in `index.ts:recoverStuckJobs()` al boot li resetta a `error`.
+- Orval rigenera `lib/api-zod/src/index.ts` ad ogni codegen riportando `export * from "./generated/types"` e rompendo TS2308. Lo script `codegen` ora sovrascrive il file con la versione safe (solo `./generated/api`) prima del typecheck.
 - `lib/api-zod/src/index.ts` riesporta solo `./generated/api` (zod values). Non aggiungere `export * from "./generated/types"` perché orval emette interfacce con gli stessi nomi delle const zod (es. `CreateJobBody`), causando TS2308.
 
 ## Pointers

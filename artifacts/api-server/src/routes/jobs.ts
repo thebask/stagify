@@ -87,9 +87,15 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
   res.status(201).json(created);
 });
 
+async function isJobCancelled(jobId: number, expected: "analyzing" | "finalizing") {
+  const [j] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
+  return !j || j.status !== expected;
+}
+
 async function processPhotoPreview(photoId: number) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p) return;
+  if (await isJobCancelled(p.jobId, "analyzing")) return;
   await db
     .update(photos)
     .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
@@ -99,6 +105,7 @@ async function processPhotoPreview(photoId: number) {
       storage,
       p.originalPath,
     );
+    if (await isJobCancelled(p.jobId, "analyzing")) return;
     await db
       .update(photos)
       .set({
@@ -111,6 +118,7 @@ async function processPhotoPreview(photoId: number) {
       })
       .where(eq(photos.id, photoId));
   } catch (err) {
+    if (await isJobCancelled(p.jobId, "analyzing")) return;
     const msg = err instanceof Error ? err.message : String(err);
     await db
       .update(photos)
@@ -132,6 +140,57 @@ async function finalizeJobStatusAfterError(jobId: number) {
     .set({ status: "error", updatedAt: new Date() })
     .where(eq(jobs.id, jobId));
 }
+
+router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+  if (!job) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const wasFinalizing = job.status === "finalizing";
+  if (job.status !== "analyzing" && job.status !== "finalizing") {
+    res.status(409).json({ error: "Job is not currently processing" });
+    return;
+  }
+  // Flip job status FIRST so cooperative checks in the pipeline short-circuit
+  // before any further DB writes from in-flight photo workers.
+  const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  const hasFinals = list.some((p) => p.status === "final_ready");
+  const hasPreviews = list.some(
+    (p) => p.status === "preview_ready" || p.status === "final_ready",
+  );
+  let nextStatus: "finals_ready" | "previews_ready" | "error";
+  if (wasFinalizing && hasFinals) {
+    nextStatus = "finals_ready";
+  } else if (hasPreviews) {
+    nextStatus = "previews_ready";
+  } else {
+    nextStatus = "error";
+  }
+  await db
+    .update(jobs)
+    .set({ status: nextStatus, updatedAt: new Date() })
+    .where(eq(jobs.id, id));
+  for (const p of list) {
+    if (p.status === "analyzing" || p.status === "finalizing") {
+      await db
+        .update(photos)
+        .set({
+          status: "error",
+          errorMessage: "Elaborazione annullata dall'utente",
+          updatedAt: new Date(),
+        })
+        .where(eq(photos.id, p.id));
+    }
+  }
+  const result = await loadJobWithPhotos(id);
+  res.json(result);
+});
 
 router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
@@ -189,6 +248,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
 async function processPhotoFinal(photoId: number) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p || !p.prompt) return;
+  if (await isJobCancelled(p.jobId, "finalizing")) return;
   await db
     .update(photos)
     .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
@@ -199,6 +259,7 @@ async function processPhotoFinal(photoId: number) {
       p.originalPath,
       p.prompt,
     );
+    if (await isJobCancelled(p.jobId, "finalizing")) return;
     await db
       .update(photos)
       .set({
@@ -208,6 +269,7 @@ async function processPhotoFinal(photoId: number) {
       })
       .where(eq(photos.id, photoId));
   } catch (err) {
+    if (await isJobCancelled(p.jobId, "finalizing")) return;
     const msg = err instanceof Error ? err.message : String(err);
     await db
       .update(photos)

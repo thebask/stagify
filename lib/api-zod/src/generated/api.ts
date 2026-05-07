@@ -131,6 +131,42 @@ export const AddJobPhotoBody = zod.object({
 });
 
 /**
+ * @summary Force-stop a stuck analyzing/finalizing job
+ */
+export const CancelJobParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const CancelJobResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  status: zod.string(),
+  photoCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  photos: zod.array(
+    zod.object({
+      id: zod.number(),
+      jobId: zod.number(),
+      originalPath: zod.string(),
+      originalName: zod.string(),
+      previewPath: zod.string().nullish(),
+      finalPath: zod.string().nullish(),
+      status: zod
+        .string()
+        .describe(
+          "uploaded | analyzing | preview_ready | finalizing | final_ready | error",
+        ),
+      errorMessage: zod.string().nullish(),
+      prompt: zod.string().nullish(),
+      approved: zod.number(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
  * @summary Run vision analysis + low-quality preview generation for all photos in a job
  */
 export const GenerateJobPreviewsParams = zod.object({

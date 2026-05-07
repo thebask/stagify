@@ -9,6 +9,7 @@ import {
   useRegeneratePhotoPreview,
   useDeletePhoto,
   useAddJobPhoto,
+  useCancelJob,
   getGetJobQueryKey,
 } from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
@@ -17,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle } from "lucide-react";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -53,6 +54,18 @@ export function JobDetails() {
   const regeneratePreview = useRegeneratePhotoPreview();
   const deletePhoto = useDeletePhoto();
   const addPhoto = useAddJobPhoto();
+  const cancelJob = useCancelJob();
+
+  const handleCancel = async () => {
+    if (!confirm("Vuoi davvero interrompere l'elaborazione in corso? Le foto già completate verranno conservate.")) return;
+    try {
+      await cancelJob.mutateAsync({ id: jobId });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Elaborazione annullata", description: "Puoi riprovare quando vuoi." });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Errore", description: "Impossibile annullare." });
+    }
+  };
   const { uploadFile } = useUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -271,9 +284,20 @@ export function JobDetails() {
             <Wand2 className="w-8 h-8 text-primary animate-pulse" />
           </div>
           <h3 className="text-xl font-serif mb-2">L'IA sta analizzando gli spazi</h3>
-          <p className="text-muted-foreground max-w-lg mx-auto">
-            Stiamo pulendo il disordine, correggendo la prospettiva e selezionando l'arredamento più adatto per valorizzare questi ambienti. Richiederà circa un minuto.
+          <p className="text-muted-foreground max-w-lg mx-auto mb-5">
+            Stiamo pulendo il disordine, correggendo la prospettiva e selezionando l'arredamento più adatto per valorizzare questi ambienti. Richiederà circa un minuto per foto.
           </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCancel}
+            disabled={cancelJob.isPending}
+            data-testid="btn-cancel-job"
+            className="border-destructive/30 text-destructive hover:bg-destructive/5"
+          >
+            <XCircle className="w-4 h-4 mr-2" />
+            Annulla elaborazione
+          </Button>
         </div>
       )}
 
@@ -283,9 +307,20 @@ export function JobDetails() {
             <Loader2 className="w-8 h-8 text-primary animate-spin" />
           </div>
           <h3 className="text-xl font-serif mb-2">Generazione rendering in alta qualità</h3>
-          <p className="text-muted-foreground max-w-lg mx-auto">
+          <p className="text-muted-foreground max-w-lg mx-auto mb-5">
             Stiamo applicando texture fotorealistiche, illuminazione naturale e ombre morbide. Questo processo crea immagini pronte per le riviste immobiliari.
           </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCancel}
+            disabled={cancelJob.isPending}
+            data-testid="btn-cancel-job"
+            className="border-destructive/30 text-destructive hover:bg-destructive/5"
+          >
+            <XCircle className="w-4 h-4 mr-2" />
+            Annulla elaborazione
+          </Button>
         </div>
       )}
 
