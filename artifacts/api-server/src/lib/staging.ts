@@ -1,4 +1,5 @@
 import { openai, toFile } from "@workspace/integrations-openai-ai-server";
+import OpenAI from "openai";
 import { ObjectStorageService } from "./objectStorage";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,6 +7,22 @@ import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { logger } from "./logger";
+
+const directOpenAIKey = process.env.OPENAI_API_KEY;
+const directOpenAI = directOpenAIKey
+  ? new OpenAI({ apiKey: directOpenAIKey })
+  : null;
+const imageClient = directOpenAI ?? openai;
+if (!directOpenAI) {
+  logger.warn(
+    "OPENAI_API_KEY not set — image edits will use Replit proxy (gpt-image-1 only).",
+  );
+} else {
+  logger.info(
+    { model: process.env.STAGIFY_IMAGE_MODEL ?? "gpt-image-1" },
+    "Image edits using direct OpenAI API",
+  );
+}
 
 export interface VisionAnalysis {
   roomType: string;
@@ -208,7 +225,7 @@ async function editImageBuffer(
     size,
     quality,
   };
-  const response = await openai.images.edit(params as never);
+  const response = await imageClient.images.edit(params as never);
   const b64 = response.data?.[0]?.b64_json ?? "";
   return Buffer.from(b64, "base64");
 }
