@@ -18,7 +18,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { it } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -69,6 +70,7 @@ export function JobDetails() {
   const { uploadFile } = useUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; name: string; isFinal: boolean } | null>(null);
 
   const handleGeneratePreviews = async () => {
     try {
@@ -375,14 +377,27 @@ export function JobDetails() {
                     <div className="absolute top-3 left-3 bg-black/60 text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase">Prima</div>
                   </div>
                   <div className="relative bg-muted aspect-[4/3]">
-                    <img
-                      src={getImageUrl(afterPath ?? null)}
-                      alt="Dopo"
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
-                    <div className="absolute top-3 left-3 bg-primary text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase">Dopo</div>
+                    <button
+                      type="button"
+                      onClick={() => setZoomedPhoto({ url: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal })}
+                      className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
+                      title="Clicca per ingrandire"
+                      data-testid={`btn-zoom-after-${photo.id}`}
+                    >
+                      <img
+                        src={getImageUrl(afterPath ?? null)}
+                        alt="Dopo"
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-black/0 group-hover/zoom:bg-black/20 transition-colors flex items-center justify-center">
+                        <div className="bg-white/90 text-foreground rounded-full p-2.5 opacity-0 group-hover/zoom:opacity-100 transition-opacity shadow-lg">
+                          <Maximize2 className="w-5 h-5" />
+                        </div>
+                      </div>
+                    </button>
+                    <div className="absolute top-3 left-3 bg-primary text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase pointer-events-none">Dopo</div>
                     {isFinal && (
-                      <div className="absolute bottom-2 right-3 text-[10px] text-white/80 drop-shadow-md tracking-wider uppercase">
+                      <div className="absolute bottom-2 right-3 text-[10px] text-white/80 drop-shadow-md tracking-wider uppercase pointer-events-none">
                         Foto virtualmente arredata
                       </div>
                     )}
@@ -489,6 +504,38 @@ export function JobDetails() {
           </button>
         )}
       </div>
+
+      <Dialog open={!!zoomedPhoto} onOpenChange={(open) => !open && setZoomedPhoto(null)}>
+        <DialogContent className="max-w-[95vw] max-h-[95vh] w-auto p-0 bg-black/95 border-none overflow-hidden">
+          <DialogTitle className="sr-only">{zoomedPhoto?.name ?? "Anteprima"}</DialogTitle>
+          {zoomedPhoto && (
+            <div className="relative flex items-center justify-center">
+              <img
+                src={zoomedPhoto.url}
+                alt={zoomedPhoto.name}
+                className="max-w-[95vw] max-h-[95vh] w-auto h-auto object-contain"
+              />
+              <div className="absolute top-3 left-4 bg-black/60 text-white text-xs px-3 py-1.5 rounded backdrop-blur-sm tracking-wide">
+                {zoomedPhoto.name}
+              </div>
+              {zoomedPhoto.isFinal && (
+                <div className="absolute bottom-3 right-4 text-[11px] text-white/85 drop-shadow-md tracking-wider uppercase">
+                  Foto virtualmente arredata
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setZoomedPhoto(null)}
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors"
+                title="Chiudi"
+                data-testid="btn-zoom-close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }
