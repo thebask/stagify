@@ -29,6 +29,7 @@ export interface VisionAnalysis {
   roomType: string;
   architecture: string;
   fixedElements: string[];
+  hardwareToPreserve: string[];
   furnitureToKeep: string[];
   clutterToRemove: string[];
   wallsAndFloor: string;
@@ -40,7 +41,19 @@ export interface VisionAnalysis {
 
 const FIXED_PREAMBLE = `Make the image look like a real photograph, not like an AI-generated render or a synthetic visualization.
 
-Preserve the original subject, composition, proportions, perspective, camera angle, object placement, and overall visual structure. Do not redesign the scene unless explicitly requested. The goal is to increase realism and tasteful staging, not to change the architecture or layout.
+This is a virtual staging task on a REAL property. The architecture and every built-in element must be preserved with absolute fidelity to the source image. You are only allowed to:
+1) remove movable clutter and personal objects,
+2) restyle soft furnishings (bedding, throws, cushions, curtains where present),
+3) add a small number of tasteful staging props on existing surfaces,
+4) clean and improve light, color, perspective.
+
+You are NOT allowed to redesign, redraw, reshape, replace, move, resize, or restyle ANY of the following — they must remain pixel-faithful to the source, in the same position, same proportions, same color, same material, same finish, same count:
+- walls, ceiling, floor, baseboards, crown moldings, beams, columns, niches;
+- windows (frame profile, mullions, glass divisions, sill, blinds/curtains hardware), doors (panel design, frame, hinges, handles, locks, thresholds);
+- electrical outlets, light switches, thermostats, intercoms, smoke detectors, vents, radiators, pipes, AC units;
+- door handles, knobs, pulls, hooks, towel bars, faucets, taps, shower heads, toilets, sinks, bathtubs, tiles, grout lines;
+- built-in shelves, built-in wardrobes, built-in desks, kitchen cabinets, drawers, countertops, backsplashes, appliances;
+- existing furniture pieces that are kept (chairs, desks, beds, sofas, tables, stools, instruments): keep their exact silhouette, geometry, leg shape, frame, cushioning, color, and material — do NOT swap a chair for a different chair, do NOT alter the shape or count of shelves, do NOT change the design of a desk or bed frame.
 
 Apply professional photographic realism:
 - use physically believable lighting with a clear light direction;
@@ -72,18 +85,19 @@ export async function analyzePhoto(
 
 {
   "roomType": "bedroom | living room | kitchen | bathroom | dining room | hallway | outdoor terrace | studio | etc.",
-  "architecture": "1-2 sentences describing walls, windows, doors, ceiling, structural elements that MUST be preserved exactly",
-  "fixedElements": ["list of immovable elements: windows, doors, radiators, built-in shelves, fireplaces, etc."],
-  "furnitureToKeep": ["pieces of furniture clearly belonging to the room that should remain in the same position"],
-  "clutterToRemove": ["personal objects, mess, clothing, papers, electronics, cables, toys, hygiene products, anything that adds visual noise"],
+  "architecture": "1-2 sentences describing walls, windows, doors, ceiling, structural elements that MUST be preserved exactly (mention window frame style, door panel style, baseboard profile, ceiling type)",
+  "fixedElements": ["all immovable elements visible: windows (with their frame style and number of panes), doors (with handle position and panel design), radiators, built-in shelves, fireplaces, columns, niches, beams, vents, AC units, etc."],
+  "hardwareToPreserve": ["every small built-in / hardware detail visible that must remain pixel-identical: electrical outlets, light switches, thermostats, intercoms, door handles, knobs, hinges, hooks, towel bars, faucets, taps, drawer pulls, cabinet handles, blinds/curtain hardware, smoke detectors. Be exhaustive — if you can see a socket on a wall, list it."],
+  "furnitureToKeep": ["pieces of furniture clearly belonging to the room that must remain in the same position AND keep their exact shape/geometry/color/material (e.g. 'white wooden daybed with trundle, square white headboard panel'; 'black metal X-frame keyboard stand with adjustable padded gray stool'). Describe each item precisely enough that it cannot be confused with a different model."],
+  "clutterToRemove": ["movable personal objects, mess, clothing, papers, electronics, cables, toys, hygiene products, knick-knacks, decorations stuck on walls (posters, stickers, sticky notes, photos taped up), anything that adds visual noise. Do NOT include any built-in or hardware item here."],
   "wallsAndFloor": "describe current wall colors/finish and floor material; note if a feature wall should be neutralized",
   "lightingConditions": "current lighting (harsh flash, dim, mixed, daylight) and what to correct",
   "perspectiveIssues": "any tilted verticals, lens distortion, or framing issues to correct",
-  "recommendedStaging": ["3-6 specific tasteful staging additions or restylings appropriate for this room (e.g., styled bedding, curated bookshelf with 5 books and a vase, framed art, indoor plant, neatly folded towels)"],
+  "recommendedStaging": ["3-6 specific tasteful staging additions or restylings appropriate for this room (e.g., styled bedding, curated bookshelf with 5 books and a vase, framed art, indoor plant, neatly folded towels). Only suggest items that can be PLACED on existing surfaces or hung on existing walls — never anything that would require redesigning built-in furniture or moving fixed elements."],
   "targetAtmosphere": "1 sentence describing the final mood (e.g., 'warm Scandinavian editorial bedroom with soft daylight')"
 }
 
-Be specific. Mention real materials, colors, items.`,
+Be specific. Mention real materials, colors, items. The hardwareToPreserve list is critical — if you miss a socket, handle, or hinge, the AI staging will replace it with a wrong one. Scan the photo carefully edge to edge.`,
           },
           { type: "image_url", image_url: { url: imageDataUrl } },
         ],
@@ -96,25 +110,32 @@ Be specific. Mention real materials, colors, items.`,
 }
 
 export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): string {
-  const transformLine = `Transform this ${v.roomType} into a clean, high-end editorial interior design photograph, while keeping the architecture (${v.architecture}), the position of fixed elements (${v.fixedElements.join(", ") || "none"}), and the placement of: ${v.furnitureToKeep.join(", ") || "the existing furniture"}, all unchanged.`;
+  const transformLine = `Transform this ${v.roomType} into a clean, high-end editorial interior design photograph, while keeping the architecture (${v.architecture}) UNCHANGED, the position AND exact appearance of fixed elements (${v.fixedElements.join(", ") || "none"}) UNCHANGED, and the position AND exact appearance of: ${v.furnitureToKeep.join(", ") || "the existing furniture"}, ALL unchanged. Do not redesign, restyle, reshape, or substitute any of the listed furniture: keep the same silhouette, same color, same material, same proportions, same number of components (legs, drawers, shelves, panels).`;
 
-  const peopleLine = `Remove any people from the image completely. Do not replace them with other figures. The room should feel calm, tidy, and ready to be photographed, with no visible occupants.`;
+  const hardwareList = (v.hardwareToPreserve ?? []).filter(Boolean);
+  const hardwareLine = hardwareList.length
+    ? `Preserve the following hardware and small built-in details PIXEL-IDENTICAL to the source — same shape, same finish, same position, same count: ${hardwareList.join(", ")}. Do not invent additional outlets, switches, handles, or hardware that are not in the source. Do not move or redesign any of them.`
+    : `Preserve every electrical outlet, light switch, thermostat, door handle, knob, hinge, hook, faucet, drawer pull and any other small hardware visible in the source PIXEL-IDENTICAL — same shape, same finish, same position, same count. Do not invent or relocate any.`;
 
-  const wallsLine = `Walls and floor: ${v.wallsAndFloor}. Neutralize aggressive accent walls toward warm white or soft neutral tones if needed; remove all personal decorations, posters, stickers, sticky notes, hooks, cables, and visual personalization from the walls. The walls should feel simple, fresh, neutral and elegant, without becoming flat or artificial.`;
+  const peopleLine = `Remove any people and any pets from the image completely. Do not replace them with other figures. The room should feel calm, tidy, and ready to be photographed, with no visible occupants.`;
+
+  const wallsLine = `Walls and floor: ${v.wallsAndFloor}. You may neutralize aggressive accent walls toward warm white or soft neutral tones if clearly needed, but only repaint — do not change the geometry of the walls, the position of any opening, or the profile of baseboards/moldings. Remove all personal decorations, posters, stickers, sticky notes, taped-up photos, exposed cables and visual personalization from the walls. Keep all permanently-installed wall items (electrical outlets, switches, thermostats, vents, radiators, hooks that are screwed in, mounted shelves) exactly as they are.`;
 
   const clutterLine = v.clutterToRemove.length
-    ? `Remove the following clutter and visual noise completely: ${v.clutterToRemove.join(", ")}. Keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not leave faint outlines, ghosts, or shadows of removed items.`
-    : `Remove any small clutter or visual noise; keep the space realistic and lived-in but minimal, calm, and sophisticated.`;
+    ? `Remove ONLY the following clutter and visual noise: ${v.clutterToRemove.join(", ")}. Do not, under any circumstance, remove or modify built-in elements, hardware, fixed furniture, or anything listed in the preservation lists above. Keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not leave faint outlines, ghosts, or shadows of removed items.`
+    : `Remove any small movable clutter or visual noise; keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not touch any built-in element or hardware.`;
 
   const stagingLine = v.recommendedStaging.length
-    ? `Add tasteful staging props, restraint over abundance: ${v.recommendedStaging.join("; ")}. Each prop should look like a real, photographed object, naturally placed, with believable contact shadows. Do not crowd the surfaces; leave generous empty space.`
+    ? `Add tasteful staging props on top of existing surfaces only, restraint over abundance: ${v.recommendedStaging.join("; ")}. Each prop should look like a real, photographed object, naturally placed, with believable contact shadows. Do not crowd the surfaces; leave generous empty space. Props must NOT replace, cover, or restyle any built-in or kept-furniture element — they only sit on top.`
     : "";
 
   const lightingLine = `Lighting: ${v.lightingConditions}. Use soft natural daylight with a clear direction, gentle shadows, balanced exposure, and warm but neutral color temperature. Avoid HDR, flat lighting, harsh flash, or oversaturation.`;
 
   const perspectiveLine = `Perspective: ${v.perspectiveIssues}. Correct and straighten all vertical and horizontal lines so the image feels professionally photographed with an architectural lens.`;
 
-  const finalLine = `Create the following atmosphere: ${v.targetAtmosphere}. The final image must look like a real photograph from an architecture and lifestyle magazine: photorealistic, natural colors, clean composition, soft daylight, premium editorial finish, with subtle real-world imperfections in the materials. Absolutely avoid: AI rendering artifacts, plastic surfaces, melted geometry, distorted text on books or art, extra fingers or limbs, duplicated objects, doubled architecture.`;
+  const finalLine = `Create the following atmosphere: ${v.targetAtmosphere}. The final image must look like a real photograph from an architecture and lifestyle magazine: photorealistic, natural colors, clean composition, soft daylight, premium editorial finish, with subtle real-world imperfections in the materials. Absolutely avoid: AI rendering artifacts, plastic surfaces, melted geometry, distorted text on books or art, extra fingers or limbs, duplicated objects, doubled architecture, redesigned furniture, swapped chairs/desks/shelves, invented or relocated outlets/switches/handles, altered window or door designs.
+
+Final consistency check before producing the image: every wall opening, every piece of hardware, every kept furniture item, every built-in shelf must be in the same place and have the same shape as in the source photo. If anything has changed shape or position, fix it before outputting.`;
 
   const trimmedNotes = (userNotes ?? "").trim();
   const userNotesLine = trimmedNotes
@@ -124,6 +145,7 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
   return [
     FIXED_PREAMBLE,
     transformLine,
+    hardwareLine,
     peopleLine,
     wallsLine,
     clutterLine,
