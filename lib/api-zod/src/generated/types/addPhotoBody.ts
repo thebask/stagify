@@ -11,4 +11,5 @@ export interface AddPhotoBody {
   originalPath: string;
   /** @minLength 1 */
   originalName: string;
+  userNotes?: string | null;
 }

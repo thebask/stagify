@@ -29,6 +29,7 @@ import type {
   Job,
   JobWithPhotos,
   Photo,
+  UpdatePhotoBody,
   UploadUrlRequest,
   UploadUrlResponse,
 } from "./api.schemas";
@@ -1347,6 +1348,93 @@ export const useDeletePhoto = <
   TContext
 > => {
   return useMutation(getDeletePhotoMutationOptions(options));
+};
+
+/**
+ * @summary Update a photo's user-provided notes that get appended to the AI prompt
+ */
+export const getUpdatePhotoUrl = (id: number) => {
+  return `/api/photos/${id}`;
+};
+
+export const updatePhoto = async (
+  id: number,
+  updatePhotoBody: UpdatePhotoBody,
+  options?: RequestInit,
+): Promise<Photo> => {
+  return customFetch<Photo>(getUpdatePhotoUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updatePhotoBody),
+  });
+};
+
+export const getUpdatePhotoMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePhoto>>,
+    TError,
+    { id: number; data: BodyType<UpdatePhotoBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updatePhoto>>,
+  TError,
+  { id: number; data: BodyType<UpdatePhotoBody> },
+  TContext
+> => {
+  const mutationKey = ["updatePhoto"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updatePhoto>>,
+    { id: number; data: BodyType<UpdatePhotoBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updatePhoto(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdatePhotoMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updatePhoto>>
+>;
+export type UpdatePhotoMutationBody = BodyType<UpdatePhotoBody>;
+export type UpdatePhotoMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Update a photo's user-provided notes that get appended to the AI prompt
+ */
+export const useUpdatePhoto = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePhoto>>,
+    TError,
+    { id: number; data: BodyType<UpdatePhotoBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updatePhoto>>,
+  TError,
+  { id: number; data: BodyType<UpdatePhotoBody> },
+  TContext
+> => {
+  return useMutation(getUpdatePhotoMutationOptions(options));
 };
 
 /**

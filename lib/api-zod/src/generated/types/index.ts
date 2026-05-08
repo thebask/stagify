@@ -18,5 +18,6 @@ export * from "./healthStatus";
 export * from "./job";
 export * from "./jobWithPhotos";
 export * from "./photo";
+export * from "./updatePhotoBody";
 export * from "./uploadUrlRequest";
 export * from "./uploadUrlResponse";

@@ -95,7 +95,7 @@ Be specific. Mention real materials, colors, items.`,
   return JSON.parse(content) as VisionAnalysis;
 }
 
-export function buildPrompt(v: VisionAnalysis): string {
+export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): string {
   const transformLine = `Transform this ${v.roomType} into a clean, high-end editorial interior design photograph, while keeping the architecture (${v.architecture}), the position of fixed elements (${v.fixedElements.join(", ") || "none"}), and the placement of: ${v.furnitureToKeep.join(", ") || "the existing furniture"}, all unchanged.`;
 
   const peopleLine = `Remove any people from the image completely. Do not replace them with other figures. The room should feel calm, tidy, and ready to be photographed, with no visible occupants.`;
@@ -116,6 +116,11 @@ export function buildPrompt(v: VisionAnalysis): string {
 
   const finalLine = `Create the following atmosphere: ${v.targetAtmosphere}. The final image must look like a real photograph from an architecture and lifestyle magazine: photorealistic, natural colors, clean composition, soft daylight, premium editorial finish, with subtle real-world imperfections in the materials. Absolutely avoid: AI rendering artifacts, plastic surfaces, melted geometry, distorted text on books or art, extra fingers or limbs, duplicated objects, doubled architecture.`;
 
+  const trimmedNotes = (userNotes ?? "").trim();
+  const userNotesLine = trimmedNotes
+    ? `User-specified instructions for this photo (high priority — apply these on top of everything above, but never violate the architectural and realism constraints): ${trimmedNotes}`
+    : "";
+
   return [
     FIXED_PREAMBLE,
     transformLine,
@@ -126,6 +131,7 @@ export function buildPrompt(v: VisionAnalysis): string {
     lightingLine,
     perspectiveLine,
     finalLine,
+    userNotesLine,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -256,6 +262,7 @@ async function editImageBuffer(
 export async function runPreviewPipeline(
   storage: ObjectStorageService,
   originalObjectPath: string,
+  userNotes?: string | null,
 ): Promise<{
   vision: VisionAnalysis;
   prompt: string;
@@ -270,7 +277,7 @@ export async function runPreviewPipeline(
   try {
     const dataUrl = await fileToDataUrl(filePath, contentType);
     const vision = await analyzePhoto(dataUrl);
-    const prompt = buildPrompt(vision);
+    const prompt = buildPrompt(vision, userNotes);
     const buffer = await editImageBuffer(
       filePath,
       contentType,

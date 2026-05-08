@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, inArray } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
-import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody } from "@workspace/api-zod";
+import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
 import { chargeCredit, refundCredit, InsufficientCreditsError } from "../lib/credits";
@@ -104,6 +104,10 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     return;
   }
   const normalized = storage.normalizeObjectEntityPath(parsed.data.originalPath);
+  const userNotes =
+    typeof parsed.data.userNotes === "string"
+      ? parsed.data.userNotes.trim().slice(0, 1000) || null
+      : null;
   const [created] = await db
     .insert(photos)
     .values({
@@ -111,6 +115,7 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
       originalPath: normalized,
       originalName: parsed.data.originalName,
       status: "uploaded",
+      userNotes,
     })
     .returning();
   const count = (await db.select().from(photos).where(eq(photos.jobId, id))).length;
@@ -141,6 +146,7 @@ async function processPhotoPreview(photoId: number, userId: string) {
     const { vision, prompt, previewObjectPath } = await runPreviewPipeline(
       storage,
       p.originalPath,
+      p.userNotes,
     );
     if (await isJobCancelled(p.jobId, "analyzing")) {
       await refundCredit(userId, `refund_preview_cancelled_post:${photoId}`);
@@ -406,6 +412,39 @@ router.delete("/photos/:id", async (req: Request, res: Response) => {
     .set({ photoCount: remaining.length, updatedAt: new Date() })
     .where(eq(jobs.id, photo.jobId));
   res.status(204).end();
+});
+
+router.patch("/photos/:id", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const parsed = UpdatePhotoBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid body" });
+    return;
+  }
+  const owned = await loadOwnedPhoto(id, req.userId!);
+  if (!owned) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const { job } = owned;
+  if (job.status === "analyzing" || job.status === "finalizing") {
+    res.status(409).json({ error: "Job is currently processing" });
+    return;
+  }
+  const next =
+    typeof parsed.data.userNotes === "string"
+      ? parsed.data.userNotes.trim().slice(0, 1000) || null
+      : null;
+  const [updated] = await db
+    .update(photos)
+    .set({ userNotes: next, updatedAt: new Date() })
+    .where(eq(photos.id, id))
+    .returning();
+  res.json(updated);
 });
 
 router.post("/photos/:id/approve", async (req: Request, res: Response) => {

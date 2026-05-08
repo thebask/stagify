@@ -136,6 +136,12 @@ export const GetJobResponse = zod.object({
         ),
       errorMessage: zod.string().nullish(),
       prompt: zod.string().nullish(),
+      userNotes: zod
+        .string()
+        .nullish()
+        .describe(
+          "Optional user-provided instructions appended to the AI prompt",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -160,6 +166,7 @@ export const AddJobPhotoParams = zod.object({
 export const AddJobPhotoBody = zod.object({
   originalPath: zod.string().min(1),
   originalName: zod.string().min(1),
+  userNotes: zod.string().nullish(),
 });
 
 /**
@@ -191,6 +198,12 @@ export const CancelJobResponse = zod.object({
         ),
       errorMessage: zod.string().nullish(),
       prompt: zod.string().nullish(),
+      userNotes: zod
+        .string()
+        .nullish()
+        .describe(
+          "Optional user-provided instructions appended to the AI prompt",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -227,6 +240,12 @@ export const GenerateJobPreviewsResponse = zod.object({
         ),
       errorMessage: zod.string().nullish(),
       prompt: zod.string().nullish(),
+      userNotes: zod
+        .string()
+        .nullish()
+        .describe(
+          "Optional user-provided instructions appended to the AI prompt",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -263,6 +282,12 @@ export const GenerateJobFinalsResponse = zod.object({
         ),
       errorMessage: zod.string().nullish(),
       prompt: zod.string().nullish(),
+      userNotes: zod
+        .string()
+        .nullish()
+        .describe(
+          "Optional user-provided instructions appended to the AI prompt",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -275,6 +300,42 @@ export const GenerateJobFinalsResponse = zod.object({
  */
 export const DeletePhotoParams = zod.object({
   id: zod.coerce.number(),
+});
+
+/**
+ * @summary Update a photo's user-provided notes that get appended to the AI prompt
+ */
+export const UpdatePhotoParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const updatePhotoBodyUserNotesMax = 1000;
+
+export const UpdatePhotoBody = zod.object({
+  userNotes: zod.string().max(updatePhotoBodyUserNotesMax).nullish(),
+});
+
+export const UpdatePhotoResponse = zod.object({
+  id: zod.number(),
+  jobId: zod.number(),
+  originalPath: zod.string(),
+  originalName: zod.string(),
+  previewPath: zod.string().nullish(),
+  finalPath: zod.string().nullish(),
+  status: zod
+    .string()
+    .describe(
+      "uploaded | analyzing | preview_ready | finalizing | final_ready | error",
+    ),
+  errorMessage: zod.string().nullish(),
+  prompt: zod.string().nullish(),
+  userNotes: zod
+    .string()
+    .nullish()
+    .describe("Optional user-provided instructions appended to the AI prompt"),
+  approved: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
 });
 
 /**
@@ -302,6 +363,10 @@ export const ApprovePhotoResponse = zod.object({
     ),
   errorMessage: zod.string().nullish(),
   prompt: zod.string().nullish(),
+  userNotes: zod
+    .string()
+    .nullish()
+    .describe("Optional user-provided instructions appended to the AI prompt"),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -328,6 +393,10 @@ export const RegeneratePhotoPreviewResponse = zod.object({
     ),
   errorMessage: zod.string().nullish(),
   prompt: zod.string().nullish(),
+  userNotes: zod
+    .string()
+    .nullish()
+    .describe("Optional user-provided instructions appended to the AI prompt"),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),

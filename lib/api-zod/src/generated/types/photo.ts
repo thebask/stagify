@@ -17,6 +17,8 @@ export interface Photo {
   status: string;
   errorMessage?: string | null;
   prompt?: string | null;
+  /** Optional user-provided instructions appended to the AI prompt */
+  userNotes?: string | null;
   approved: number;
   createdAt: Date;
   updatedAt: Date;

@@ -23,6 +23,7 @@ export const photos = pgTable("photos", {
   errorMessage: text("error_message"),
   vision: jsonb("vision"),
   prompt: text("prompt"),
+  userNotes: text("user_notes"),
   approved: integer("approved").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

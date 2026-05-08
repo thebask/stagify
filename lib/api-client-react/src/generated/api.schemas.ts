@@ -49,6 +49,8 @@ export interface Photo {
   status: string;
   errorMessage?: string | null;
   prompt?: string | null;
+  /** Optional user-provided instructions appended to the AI prompt */
+  userNotes?: string | null;
   approved: number;
   createdAt: string;
   updatedAt: string;
@@ -74,6 +76,12 @@ export interface AddPhotoBody {
   originalPath: string;
   /** @minLength 1 */
   originalName: string;
+  userNotes?: string | null;
+}
+
+export interface UpdatePhotoBody {
+  /** @maxLength 1000 */
+  userNotes?: string | null;
 }
 
 export interface ApprovePhotoBody {

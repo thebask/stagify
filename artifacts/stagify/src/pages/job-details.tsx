@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Layout } from "@/components/layout";
 import { useRoute } from "wouter";
 import {
@@ -10,6 +10,7 @@ import {
   useDeletePhoto,
   useAddJobPhoto,
   useCancelJob,
+  useUpdatePhoto,
   getGetJobQueryKey,
 } from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
@@ -18,7 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,96 @@ const getImageUrl = (path: string | null) => {
   // path from DB starts with /objects/
   return `${import.meta.env.BASE_URL}api/storage${path}`;
 };
+
+type PhotoNotesEditorProps = {
+  photoId: number;
+  jobId: number;
+  initialNotes: string | null | undefined;
+  disabled: boolean;
+};
+
+function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotesEditorProps) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const updatePhoto = useUpdatePhoto();
+  const [value, setValue] = useState(initialNotes ?? "");
+  const [open, setOpen] = useState(!!(initialNotes && initialNotes.trim().length > 0));
+  const lastSavedRef = useRef<string>(initialNotes ?? "");
+
+  useEffect(() => {
+    const incoming = initialNotes ?? "";
+    if (incoming !== lastSavedRef.current) {
+      lastSavedRef.current = incoming;
+      setValue(incoming);
+      if (incoming.trim().length > 0) setOpen(true);
+    }
+  }, [initialNotes]);
+
+  const save = async () => {
+    const trimmed = value.trim().slice(0, 1000);
+    if (trimmed === (lastSavedRef.current ?? "").trim()) return;
+    try {
+      await updatePhoto.mutateAsync({
+        id: photoId,
+        data: { userNotes: trimmed.length > 0 ? trimmed : null },
+      });
+      lastSavedRef.current = trimmed;
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Instructions saved", description: "They'll be applied on the next generation." });
+    } catch {
+      toast({ variant: "destructive", title: "Error", description: "Could not save instructions." });
+    }
+  };
+
+  const charsLeft = 1000 - value.length;
+  const hasNotes = (initialNotes ?? "").trim().length > 0;
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={disabled}
+        className="inline-flex items-center text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+        data-testid={`btn-add-notes-${photoId}`}
+      >
+        <MessageSquarePlus className="w-3.5 h-3.5 mr-1.5" />
+        {hasNotes ? "Edit instructions" : "Add specific instructions for this photo"}
+      </button>
+    );
+  }
+
+  return (
+    <div className="w-full">
+      <label
+        htmlFor={`photo-notes-${photoId}`}
+        className="flex items-center justify-between mb-1.5 text-xs font-medium text-foreground"
+      >
+        <span className="inline-flex items-center">
+          <MessageSquarePlus className="w-3.5 h-3.5 mr-1.5 text-primary" />
+          Specific instructions for this photo
+        </span>
+        <span className={cn("font-mono", charsLeft < 0 ? "text-destructive" : "text-muted-foreground")}>
+          {charsLeft}
+        </span>
+      </label>
+      <textarea
+        id={`photo-notes-${photoId}`}
+        value={value}
+        onChange={(e) => setValue(e.target.value.slice(0, 1000))}
+        onBlur={save}
+        disabled={disabled || updatePhoto.isPending}
+        rows={2}
+        placeholder="e.g. use a Scandinavian style, leave the bookcase empty, add a green velvet sofa…"
+        className="w-full text-sm rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 resize-none disabled:opacity-60"
+        data-testid={`input-notes-${photoId}`}
+      />
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        Added on top of the AI prompt. Saved when you click outside the field. Applied on the next preview/regeneration.
+      </p>
+    </div>
+  );
+}
 
 export function JobDetails() {
   const [, params] = useRoute("/app/jobs/:id");
@@ -437,6 +528,15 @@ export function JobDetails() {
                   )}
                 </div>
               )}
+
+              <div className="px-5 py-4 border-t bg-muted/10">
+                <PhotoNotesEditor
+                  photoId={photo.id}
+                  jobId={jobId}
+                  initialNotes={photo.userNotes}
+                  disabled={!canMutatePhotos || photo.status === "analyzing" || photo.status === "finalizing"}
+                />
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t bg-muted/10">
                 <div className="flex flex-wrap gap-2">
