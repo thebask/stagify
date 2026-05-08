@@ -19,7 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -80,26 +80,50 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
         type="button"
         onClick={() => setOpen(true)}
         disabled={disabled}
-        className="inline-flex items-center text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+        className={cn(
+          "group w-full flex items-center justify-between gap-3 rounded-xl border-2 border-dashed px-4 py-3 text-left transition-all disabled:opacity-50",
+          hasNotes
+            ? "border-primary/40 bg-primary/5 hover:bg-primary/10"
+            : "border-primary/30 bg-gradient-to-r from-primary/5 via-primary/[0.03] to-transparent hover:border-primary/60 hover:from-primary/10",
+        )}
         data-testid={`btn-add-notes-${photoId}`}
       >
-        <MessageSquarePlus className="w-3.5 h-3.5 mr-1.5" />
-        {hasNotes ? "Edit instructions" : "Add specific instructions for this photo"}
+        <span className="flex items-center gap-3 min-w-0">
+          <span className="flex items-center justify-center w-9 h-9 rounded-full bg-primary/15 text-primary shrink-0 group-hover:bg-primary/25 transition-colors">
+            {hasNotes ? <Pencil className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-foreground">
+              {hasNotes ? "Edit your instructions" : "Add specific instructions for this photo"}
+            </span>
+            <span className="block text-xs text-muted-foreground truncate">
+              {hasNotes
+                ? "Tap to refine what the AI should do here"
+                : "Guide the AI — style, furniture, things to keep or remove"}
+            </span>
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-primary shrink-0">
+          {hasNotes ? "Edit" : "Add"}
+          <Plus className="w-3.5 h-3.5" />
+        </span>
       </button>
     );
   }
 
   return (
-    <div className="w-full">
+    <div className="w-full rounded-xl border border-primary/30 bg-primary/[0.03] p-4">
       <label
         htmlFor={`photo-notes-${photoId}`}
-        className="flex items-center justify-between mb-1.5 text-xs font-medium text-foreground"
+        className="flex items-center justify-between mb-2 text-sm font-semibold text-foreground"
       >
-        <span className="inline-flex items-center">
-          <MessageSquarePlus className="w-3.5 h-3.5 mr-1.5 text-primary" />
+        <span className="inline-flex items-center gap-2">
+          <span className="flex items-center justify-center w-7 h-7 rounded-full bg-primary/15 text-primary">
+            <Lightbulb className="w-3.5 h-3.5" />
+          </span>
           Specific instructions for this photo
         </span>
-        <span className={cn("font-mono", charsLeft < 0 ? "text-destructive" : "text-muted-foreground")}>
+        <span className={cn("text-xs font-mono", charsLeft < 0 ? "text-destructive" : "text-muted-foreground")}>
           {charsLeft}
         </span>
       </label>
@@ -114,8 +138,9 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
         className="w-full text-sm rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 resize-none disabled:opacity-60"
         data-testid={`input-notes-${photoId}`}
       />
-      <p className="mt-1 text-[11px] text-muted-foreground">
-        Added on top of the AI prompt. Saved when you click outside the field. Applied on the next preview/regeneration.
+      <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <Sparkles className="w-3 h-3 text-primary/70" />
+        Added on top of the AI prompt. Saved when you click outside the field. Applied on the next generation.
       </p>
     </div>
   );
@@ -291,6 +316,9 @@ export function JobDetails() {
       <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
+            <span className="hidden sm:flex w-10 h-10 rounded-full bg-primary/10 text-primary items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </span>
             <h1 className="text-4xl font-serif text-foreground">{job.name}</h1>
             {isAnalyzing && <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-none"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Analyzing</Badge>}
             {isFinalizing && <Badge className="bg-primary/20 text-primary hover:bg-primary/20 border-none"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Final render...</Badge>}
@@ -433,6 +461,9 @@ export function JobDetails() {
             >
               <div className="flex items-center justify-between px-5 py-3 border-b bg-muted/20">
                 <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex items-center justify-center w-7 h-7 rounded-full bg-primary/10 text-primary shrink-0 text-xs font-semibold font-mono">
+                    {idx + 1}
+                  </span>
                   <span className="text-sm font-medium text-foreground truncate">{photo.originalName}</span>
                   {photo.approved === 1 && (
                     <span className="text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">Approved</span>
@@ -608,7 +639,8 @@ export function JobDetails() {
                   {job.photos.filter((p) => p.status === "uploaded" || p.status === "error").length} photo
                   {job.photos.filter((p) => p.status === "uploaded" || p.status === "error").length === 1 ? "" : "s"} ready to be staged
                 </p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground inline-flex items-center gap-1.5">
+                  <Lightbulb className="w-3.5 h-3.5 text-primary/80" />
                   Add specific instructions on each photo if you want, then start the analysis.
                 </p>
               </div>
