@@ -21,9 +21,9 @@ function CreditsBadge({ onBuy }: { onBuy: () => void }) {
     >
       <Sparkles className="w-4 h-4 text-primary" />
       <span className="font-medium">
-        {isLoading ? "—" : credits} {credits === 1 ? "credito" : "crediti"}
+        {isLoading ? "—" : credits} {credits === 1 ? "credit" : "credits"}
       </span>
-      <span className="text-xs text-muted-foreground">· Acquista</span>
+      <span className="text-xs text-muted-foreground">· Buy more</span>
     </button>
   );
 }
@@ -65,7 +65,7 @@ function UserMenu() {
               className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
               data-testid="btn-signout"
             >
-              <LogOut className="w-4 h-4" /> Esci
+              <LogOut className="w-4 h-4" /> Sign out
             </button>
           </div>
         </>
@@ -93,14 +93,14 @@ export function Layout({ children }: LayoutProps) {
               className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               data-testid="link-dashboard"
             >
-              I tuoi progetti
+              Your projects
             </Link>
             <Link
               href="/app/jobs/new"
               className="text-sm font-medium bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 transition-colors"
               data-testid="link-new-job"
             >
-              Nuovo progetto
+              New project
             </Link>
             <Show when="signed-in">
               <CreditsBadge onBuy={() => setBuyOpen(true)} />
@@ -111,7 +111,7 @@ export function Layout({ children }: LayoutProps) {
                 href="/sign-in"
                 className="text-sm font-medium text-foreground hover:underline flex items-center gap-1"
               >
-                <UserIcon className="w-4 h-4" /> Accedi
+                <UserIcon className="w-4 h-4" /> Sign in
               </Link>
             </Show>
           </nav>
@@ -122,7 +122,7 @@ export function Layout({ children }: LayoutProps) {
       </main>
       <footer className="py-8 border-t bg-muted/30">
         <div className="container mx-auto px-6 text-center text-sm text-muted-foreground">
-          &copy; {new Date().getFullYear()} Stagify. Tutti i diritti riservati.
+          &copy; {new Date().getFullYear()} Stagify. All rights reserved.
         </div>
       </footer>
       <BuyCreditsModal open={buyOpen} onClose={() => setBuyOpen(false)} />

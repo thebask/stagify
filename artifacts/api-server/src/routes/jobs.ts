@@ -220,7 +220,7 @@ router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
         .update(photos)
         .set({
           status: "error",
-          errorMessage: "Elaborazione annullata dall'utente",
+          errorMessage: "Staging canceled by user",
           updatedAt: new Date(),
         })
         .where(eq(photos.id, p.id));
@@ -255,7 +255,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     (p) => p.status === "uploaded" || p.status === "error",
   );
   if (targets.length === 0) {
-    res.status(400).json({ error: "Nessuna foto da elaborare" });
+    res.status(400).json({ error: "No photos to process" });
     return;
   }
   // Charge credits up-front (1 per photo). Refund per-photo on failure/cancel.
@@ -268,7 +268,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
   } catch (err) {
     for (const _ of charged) await refundCredit(userId, `refund_charge_failed`);
     if (err instanceof InsufficientCreditsError) {
-      res.status(402).json({ error: "Crediti insufficienti" });
+      res.status(402).json({ error: "Insufficient credits" });
       return;
     }
     throw err;
@@ -448,7 +448,7 @@ router.post(
       await chargeCredit(userId, `regenerate:${id}`);
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
-        res.status(402).json({ error: "Crediti insufficienti" });
+        res.status(402).json({ error: "Insufficient credits" });
         return;
       }
       throw err;

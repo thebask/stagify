@@ -1,20 +1,28 @@
 # Stagify
 
-App web in italiano per home staging fotografico AI: un agente immobiliare carica foto smartphone di stanze vuote o disordinate; Stagify analizza ogni foto (GPT-5.4 vision), costruisce un prompt parametrico con preambolo editoriale fisso + blocco dinamico per stanza, genera anteprime a bassa qualità (gpt-image-1), l'utente approva e poi vengono generate le versioni finali ad alta qualità con watermark "Foto virtualmente arredata".
+English-language web app for AI virtual home staging targeted at the U.S. real
+estate market. A real-estate agent uploads phone photos of empty or cluttered
+rooms; Stagify analyzes each photo (GPT vision), builds a parametric prompt
+(fixed editorial preamble + per-room dynamic block), generates low-res previews
+(gpt-image-1), the user approves, and final high-res versions are then generated
+with a "Virtually staged photo" disclosure watermark.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server
+- `pnpm --filter @workspace/stagify run dev` — run the Stagify frontend
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required env: `DATABASE_URL`, `SESSION_SECRET`, Clerk keys, Stripe keys (managed via Replit integrations)
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
+- Auth: Clerk (Google + email)
+- Payments: Stripe (credit packs, USD)
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
@@ -22,27 +30,46 @@ App web in italiano per home staging fotografico AI: un agente immobiliare caric
 
 ## Where things live
 
-- `lib/api-spec/openapi.yaml` — contratto API (source of truth, da cui Orval genera hook + Zod)
-- `lib/db/src/schema/{jobs,photos}.ts` — schema DB (Drizzle)
-- `artifacts/api-server/src/routes/jobs.ts` — tutte le rotte job/photo
-- `artifacts/api-server/src/lib/staging.ts` — pipeline AI (vision + prompt + image edit)
-- `artifacts/api-server/src/lib/objectStorage.ts` — upload/download GCS via signer interno
-- `artifacts/stagify/src/pages/{home,new-job,job-details}.tsx` — UI principale
-- `artifacts/stagify/src/index.css` — palette editoriale (cream + olive) e tipografia (Fraunces serif + Plus Jakarta Sans)
+- `lib/api-spec/openapi.yaml` — API contract (source of truth for Orval hooks + Zod)
+- `lib/db/src/schema/{jobs,photos,users,creditTransactions}.ts` — DB schema (Drizzle)
+- `artifacts/api-server/src/routes/jobs.ts` — job/photo routes
+- `artifacts/api-server/src/routes/credits.ts` — Stripe checkout + credit pack routes (USD)
+- `artifacts/api-server/src/lib/staging.ts` — AI pipeline (vision + prompt + image edit)
+- `artifacts/api-server/src/lib/objectStorage.ts` — GCS upload/download via internal signer
+- `artifacts/api-server/src/lib/credits.ts` — credit grant/refund helpers, signup bonus
+- `artifacts/stagify/src/pages/{landing,home,new-job,job-details}.tsx` — main UI
+- `artifacts/stagify/src/components/{layout,buy-credits-modal}.tsx` — shell + Stripe checkout entry
+- `artifacts/stagify/src/index.css` — editorial palette (cream + olive) and typography (Fraunces serif + Plus Jakarta Sans)
 
 ## Architecture decisions
 
-- Pipeline foto sequenziale per job (non parallela) per non saturare il rate limit del proxy AI integrations.
-- Stato di lavorazione vive sul `Job` (`analyzing|finalizing|previews_ready|finals_ready|error`); guardia 409 contro doppio avvio della stessa pipeline.
-- Content-type letto dai metadata GCS dell'oggetto e propagato fino a `toFile`/data-URL — niente assunzioni hard-coded di PNG.
-- Preambolo editoriale fisso + blocco dinamico per stanza assemblati in `staging.ts:buildPrompt`, ispirati agli esempi in `attached_assets/Pasted-Make-the-image-look-like-*`.
-- Frontend usa esclusivamente hook generati da `@workspace/api-client-react`; nessun `fetch` manuale.
+- Per-job sequential photo pipeline (not parallel) to avoid saturating the AI
+  integrations proxy rate limit.
+- Job-level processing state (`analyzing|finalizing|previews_ready|finals_ready|error`);
+  409 guard against double-starting the same pipeline.
+- Content-type read from GCS object metadata and propagated all the way to
+  `toFile`/data URLs — no hard-coded PNG assumption.
+- Fixed editorial preamble + per-room dynamic block assembled in
+  `staging.ts:buildPrompt`, modeled on the examples in
+  `attached_assets/Pasted-Make-the-image-look-like-*`.
+- Frontend uses only generated hooks from `@workspace/api-client-react`; no
+  manual `fetch`.
+- Credits are charged up-front per photo at preview generation; refunded
+  per-photo on failure or cancel. Regeneration costs 1 credit. Final renders
+  are included.
+- New users get 3 free signup credits, granted lazily on first authenticated
+  API call (`signupBonusGranted` flag).
 
 ## Product
 
-- Lista progetti con stato visivo, creazione nuovo progetto con drag-and-drop (max 10 foto).
-- Workspace job: griglia foto con stati per-foto, anteprime side-by-side before/after, approvazione/rigenerazione, generazione finali, download singolo o "Scarica tutte".
-- UI interamente in italiano; watermark "Foto virtualmente arredata" sotto ogni finale (disclosure legale immobiliare).
+- Public marketing landing page in English (hero, before/after, how it works,
+  who it's for, USD pricing, testimonials, NAR/MLS-aligned FAQ, CTA, footer).
+- Sign-up / sign-in via Clerk (Google + email).
+- Project list with visual status, new-project flow with drag-and-drop (max 10 photos).
+- Job workspace: photo grid with per-photo status, side-by-side before/after
+  previews, approval/regeneration, final render, single download or "Download all".
+- Entire UI in English; "Virtually staged photo" watermark below every final
+  (real-estate disclosure).
 
 ## User preferences
 
@@ -50,14 +77,29 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-- Dopo aver toccato `lib/api-spec/openapi.yaml`: lanciare `pnpm --filter @workspace/api-spec run codegen`, poi `pnpm run typecheck:libs` prima di typecheck-are gli artifact.
-- Dopo aver toccato `lib/db/src/schema/*`: `pnpm --filter @workspace/db run push`.
-- Modifiche al codice del server richiedono `restart_workflow "artifacts/api-server: API Server"` (non c'è hot reload, è una build esbuild).
-- Il modello immagine di default è `gpt-image-1`; override con env `STAGIFY_IMAGE_MODEL` se serve.
-- Le rotte `/jobs/:id/generate-{previews,finals}` e `DELETE /photos/:id` rispondono 409 se il job è già in elaborazione — atteso, non un bug. Per uscire dallo stato bloccato c'è `POST /jobs/:id/cancel`.
-- Le pipeline AI girano in background nel processo Node: se il server viene riavviato durante un'elaborazione i job restano in `analyzing`/`finalizing` per sempre. Recovery automatico in `index.ts:recoverStuckJobs()` al boot li resetta a `error`.
-- Orval rigenera `lib/api-zod/src/index.ts` ad ogni codegen riportando `export * from "./generated/types"` e rompendo TS2308. Lo script `codegen` ora sovrascrive il file con la versione safe (solo `./generated/api`) prima del typecheck.
-- `lib/api-zod/src/index.ts` riesporta solo `./generated/api` (zod values). Non aggiungere `export * from "./generated/types"` perché orval emette interfacce con gli stessi nomi delle const zod (es. `CreateJobBody`), causando TS2308.
+- After editing `lib/api-spec/openapi.yaml`: run `pnpm --filter @workspace/api-spec run codegen`,
+  then `pnpm run typecheck:libs` before typechecking the artifacts.
+- After editing `lib/db/src/schema/*`: `pnpm --filter @workspace/db run push`.
+- Server code changes require `restart_workflow "artifacts/api-server: API Server"`
+  (no hot reload — it's an esbuild bundle).
+- Default image model is `gpt-image-1`; override with env `STAGIFY_IMAGE_MODEL` if needed.
+- `/jobs/:id/generate-{previews,finals}` and `DELETE /photos/:id` return 409 if
+  the job is already processing — expected, not a bug. Use `POST /jobs/:id/cancel`
+  to break out of a stuck state.
+- AI pipelines run as background tasks in the Node process: if the server
+  restarts mid-pipeline, jobs would be stuck in `analyzing`/`finalizing` forever.
+  Automatic recovery in `index.ts:recoverStuckJobs()` resets them to `error` at boot.
+- Orval regenerates `lib/api-zod/src/index.ts` on each codegen, re-emitting
+  `export * from "./generated/types"` and breaking with TS2308. The `codegen`
+  script overwrites the file with the safe version (only `./generated/api`)
+  before typechecking.
+- `lib/api-zod/src/index.ts` re-exports only `./generated/api` (zod values).
+  Do not add `export * from "./generated/types"` — orval emits interfaces with
+  the same names as the zod consts (e.g. `CreateJobBody`), causing TS2308.
+- Stripe webhook uses strict signature verification + idempotency via a unique
+  index on `stripe_session_id`. Do not weaken the signature check.
+- Currency is USD across the app; pack prices are $9 / $29 / $99 for
+  10 / 50 / 200 photos.
 
 ## Pointers
 

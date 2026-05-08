@@ -27,7 +27,7 @@ router.get("/credits/packs", async (_req: Request, res: Response) => {
       id: p.id,
       credits: p.credits,
       priceCents: p.priceCents,
-      currency: "eur",
+      currency: "usd",
       label: p.label,
     })),
   );
@@ -72,11 +72,11 @@ router.post("/credits/checkout", async (req: Request, res: Response) => {
     line_items: [
       {
         price_data: {
-          currency: "eur",
+          currency: "usd",
           unit_amount: pack.priceCents,
           product_data: {
-            name: `Stagify — Pacchetto ${pack.label}`,
-            description: `${pack.credits} crediti foto`,
+            name: `Stagify — ${pack.label} Pack`,
+            description: `${pack.credits} photo credits`,
           },
         },
         quantity: 1,

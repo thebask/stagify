@@ -51,8 +51,8 @@ export function NewJob() {
       ));
       toast({
         variant: "destructive",
-        title: "Errore di caricamento",
-        description: `Impossibile caricare ${file.name}. Riprova.`,
+        title: "Upload error",
+        description: `Could not upload ${file.name}. Please try again.`,
       });
     }
   };
@@ -77,16 +77,16 @@ export function NewJob() {
     if (validFiles.length !== newFiles.length) {
       toast({
         variant: "destructive",
-        title: "Formato non supportato",
-        description: "Solo le immagini (JPEG, PNG) sono supportate.",
+        title: "Unsupported format",
+        description: "Only image files (JPEG, PNG) are supported.",
       });
     }
 
     if (files.length + validFiles.length > 10) {
       toast({
         variant: "destructive",
-        title: "Limite superato",
-        description: "Puoi caricare un massimo di 10 foto per progetto.",
+        title: "Limit exceeded",
+        description: "You can upload up to 10 photos per project.",
       });
       return;
     }
@@ -114,8 +114,8 @@ export function NewJob() {
   const handleSubmit = async () => {
     if (!jobName.trim()) {
       toast({
-        title: "Nome mancante",
-        description: "Inserisci un nome per il progetto.",
+        title: "Name required",
+        description: "Please enter a name for the project.",
         variant: "destructive",
       });
       return;
@@ -123,8 +123,8 @@ export function NewJob() {
 
     if (files.length === 0) {
       toast({
-        title: "Nessuna foto",
-        description: "Carica almeno una foto per continuare.",
+        title: "No photos",
+        description: "Upload at least one photo to continue.",
         variant: "destructive",
       });
       return;
@@ -134,8 +134,8 @@ export function NewJob() {
     
     if (successfulFiles.length !== files.length) {
       toast({
-        title: "Caricamento in corso",
-        description: "Attendi il completamento di tutti i caricamenti prima di continuare.",
+        title: "Upload in progress",
+        description: "Wait for all uploads to finish before continuing.",
         variant: "destructive",
       });
       return;
@@ -162,16 +162,16 @@ export function NewJob() {
       queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(job.id) });
       
       toast({
-        title: "Progetto creato",
-        description: "Le tue foto sono state caricate con successo.",
+        title: "Project created",
+        description: "Your photos have been uploaded successfully.",
       });
       
       setLocation(`/app/jobs/${job.id}`);
     } catch (error) {
       console.error(error);
       toast({
-        title: "Errore",
-        description: "Si è verificato un errore durante la creazione del progetto.",
+        title: "Error",
+        description: "Something went wrong while creating the project.",
         variant: "destructive",
       });
       setIsSubmitting(false);
@@ -181,14 +181,14 @@ export function NewJob() {
   return (
     <Layout>
       <div className="max-w-3xl mx-auto w-full">
-        <h1 className="text-4xl mb-8 text-foreground font-serif">Nuovo progetto</h1>
+        <h1 className="text-4xl mb-8 text-foreground font-serif">New project</h1>
         
         <div className="space-y-10">
           <div className="space-y-4">
-            <Label htmlFor="jobName" className="text-lg font-serif font-normal">Nome dell'immobile o indirizzo</Label>
+            <Label htmlFor="jobName" className="text-lg font-serif font-normal">Property name or address</Label>
             <Input 
               id="jobName" 
-              placeholder="es. Villa Vista Mare, Milano" 
+              placeholder="e.g. 1242 Maple Ave, Austin TX" 
               value={jobName}
               onChange={(e) => setJobName(e.target.value)}
               className="h-14 text-lg px-4 bg-white border-muted-foreground/20 focus-visible:ring-primary/20"
@@ -197,8 +197,8 @@ export function NewJob() {
           </div>
 
           <div className="space-y-4">
-            <Label className="text-lg font-serif font-normal">Foto degli ambienti (max 10)</Label>
-            <p className="text-muted-foreground text-sm">Carica foto di stanze vuote o disordinate. Otterrai risultati migliori con stanze ben illuminate e inquadrature orizzontali.</p>
+            <Label className="text-lg font-serif font-normal">Room photos (max 10)</Label>
+            <p className="text-muted-foreground text-sm">Upload photos of empty or cluttered rooms. You'll get the best results with well-lit rooms and landscape framing.</p>
             
             <div 
               className={cn(
@@ -222,8 +222,8 @@ export function NewJob() {
               <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-6">
                 <UploadCloud className="w-8 h-8 text-primary/70" />
               </div>
-              <p className="text-lg font-medium text-foreground mb-2">Trascina qui le tue foto</p>
-              <p className="text-muted-foreground text-sm">oppure clicca per cercare dal tuo dispositivo</p>
+              <p className="text-lg font-medium text-foreground mb-2">Drag your photos here</p>
+              <p className="text-muted-foreground text-sm">or click to browse from your device</p>
             </div>
             
             {files.length > 0 && (
@@ -246,14 +246,14 @@ export function NewJob() {
                       {file.status === 'uploading' && (
                         <div className="flex items-center text-sm text-primary">
                           <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                          Caricamento...
+                          Uploading...
                         </div>
                       )}
                       {file.status === 'success' && (
-                        <span className="text-sm text-green-600 font-medium">Caricato</span>
+                        <span className="text-sm text-green-600 font-medium">Uploaded</span>
                       )}
                       {file.status === 'error' && (
-                        <span className="text-sm text-destructive font-medium">Errore</span>
+                        <span className="text-sm text-destructive font-medium">Error</span>
                       )}
                       
                       <Button 
@@ -282,11 +282,11 @@ export function NewJob() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  Creazione in corso...
+                  Creating...
                 </>
               ) : (
                 <>
-                  Continua all'elaborazione
+                  Continue to staging
                   <ArrowRight className="w-5 h-5 ml-2" />
                 </>
               )}

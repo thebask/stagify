@@ -10,7 +10,7 @@ async function recoverStuckJobs() {
       .update(photos)
       .set({
         status: "error",
-        errorMessage: "Elaborazione interrotta da riavvio del server",
+        errorMessage: "Processing interrupted by server restart",
         updatedAt: new Date(),
       })
       .where(inArray(photos.status, ["analyzing", "finalizing"]))
