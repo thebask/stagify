@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 
 export const jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
   name: text("name").notNull(),
   status: text("status").notNull().default("draft"),
   photoCount: integer("photo_count").notNull().default(0),

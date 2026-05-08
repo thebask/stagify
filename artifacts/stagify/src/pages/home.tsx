@@ -53,7 +53,7 @@ export function Home() {
           <h1 className="text-4xl mb-2 text-foreground">I tuoi progetti</h1>
           <p className="text-muted-foreground font-sans">Gestisci le foto dei tuoi immobili e crea nuove versioni arredate.</p>
         </div>
-        <Link href="/jobs/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 px-8 py-2" data-testid="button-create-new">
+        <Link href="/app/jobs/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 px-8 py-2" data-testid="button-create-new">
           <Plus className="w-4 h-4" />
           Nuovo Progetto
         </Link>
@@ -85,7 +85,7 @@ export function Home() {
           </div>
           <h2 className="text-2xl font-serif mb-2 text-foreground">Nessun progetto</h2>
           <p className="text-muted-foreground mb-8 max-w-md text-center">Inizia caricando le foto di una stanza vuota o disordinata. L'intelligenza artificiale la trasformerà in uno spazio da rivista.</p>
-          <Link href="/jobs/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 px-8 py-2" data-testid="button-create-first">
+          <Link href="/app/jobs/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 px-8 py-2" data-testid="button-create-first">
             Inizia il tuo primo progetto
           </Link>
         </div>
@@ -93,7 +93,7 @@ export function Home() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {jobs.map((job) => (
             <div key={job.id} className="relative group">
-              <Link href={`/jobs/${job.id}`} className="block rounded-xl border bg-card p-6 shadow-sm hover:shadow-md transition-all duration-300 hover:border-primary/20 flex flex-col" data-testid={`card-job-${job.id}`}>
+              <Link href={`/app/jobs/${job.id}`} className="block rounded-xl border bg-card p-6 shadow-sm hover:shadow-md transition-all duration-300 hover:border-primary/20 flex flex-col" data-testid={`card-job-${job.id}`}>
                 <div className="flex justify-between items-start mb-4 gap-3">
                   <h3 className="font-serif text-xl font-medium group-hover:text-primary transition-colors line-clamp-1 pr-10" title={job.name}>{job.name}</h3>
                   {getStatusBadge(job.status)}

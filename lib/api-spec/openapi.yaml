@@ -14,6 +14,8 @@ tags:
     description: Object storage upload and serving endpoints.
   - name: jobs
     description: Staging jobs and photos
+  - name: credits
+    description: Credit balance and Stripe checkout
 paths:
   /healthz:
     get:
@@ -108,6 +110,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+
+  /credits/me:
+    get:
+      operationId: getMyCredits
+      tags: [credits]
+      summary: Current user's credit balance
+      responses:
+        "200":
+          description: Balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditsBalance"
+  /credits/packs:
+    get:
+      operationId: listCreditPacks
+      tags: [credits]
+      summary: Available credit packs
+      responses:
+        "200":
+          description: Packs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CreditPack"
+  /credits/checkout:
+    post:
+      operationId: createCreditCheckout
+      tags: [credits]
+      summary: Start a Stripe Checkout session for a credit pack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCheckoutBody"
+      responses:
+        "200":
+          description: Checkout URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutSession"
 
   /jobs:
     get:
@@ -475,3 +522,38 @@ components:
       properties:
         approved:
           type: boolean
+    CreditsBalance:
+      type: object
+      required: [credits, signupBonusGranted]
+      properties:
+        credits:
+          type: integer
+        signupBonusGranted:
+          type: boolean
+    CreditPack:
+      type: object
+      required: [id, credits, priceCents, currency, label]
+      properties:
+        id:
+          type: string
+        credits:
+          type: integer
+        priceCents:
+          type: integer
+        currency:
+          type: string
+        label:
+          type: string
+    CreateCheckoutBody:
+      type: object
+      required: [packId]
+      properties:
+        packId:
+          type: string
+          minLength: 1
+    CheckoutSession:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string

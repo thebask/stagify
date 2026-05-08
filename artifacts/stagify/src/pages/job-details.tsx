@@ -32,7 +32,7 @@ const getImageUrl = (path: string | null) => {
 };
 
 export function JobDetails() {
-  const [, params] = useRoute("/jobs/:id");
+  const [, params] = useRoute("/app/jobs/:id");
   const jobId = parseInt(params?.id || "0", 10);
   const { toast } = useToast();
   const queryClient = useQueryClient();

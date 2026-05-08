@@ -248,7 +248,7 @@ async function editImageBuffer(
     size,
     quality,
   };
-  const response = await imageClient.images.edit(params as never);
+  const response = await (imageClient.images.edit as (p: unknown) => Promise<{ data?: Array<{ b64_json?: string }> }>)(params);
   const b64 = response.data?.[0]?.b64_json ?? "";
   return Buffer.from(b64, "base64");
 }

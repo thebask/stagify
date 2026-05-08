@@ -14,7 +14,7 @@ export default function NotFound() {
         <p className="text-muted-foreground mb-10 max-w-md text-center text-lg">
           L'indirizzo che stai cercando non esiste o è stato rimosso.
         </p>
-        <Link href="/">
+        <Link href="/app">
           <Button size="lg" className="px-8 shadow-sm">
             Torna ai tuoi progetti
           </Button>

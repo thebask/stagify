@@ -1,15 +1,25 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
 import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
+import { chargeCredit, refundCredit, InsufficientCreditsError } from "../lib/credits";
 
 const router: IRouter = Router();
 const storage = new ObjectStorageService();
 
-async function loadJobWithPhotos(id: number) {
-  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+async function loadOwnedJob(id: number, userId: string) {
+  const [job] = await db
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.id, id), eq(jobs.userId, userId)))
+    .limit(1);
+  return job ?? null;
+}
+
+async function loadJobWithPhotos(id: number, userId: string) {
+  const job = await loadOwnedJob(id, userId);
   if (!job) return null;
   const list = await db
     .select()
@@ -19,8 +29,22 @@ async function loadJobWithPhotos(id: number) {
   return { ...job, photos: list };
 }
 
-router.get("/jobs", async (_req, res) => {
-  const list = await db.select().from(jobs).orderBy(desc(jobs.createdAt));
+async function loadOwnedPhoto(id: number, userId: string) {
+  const [row] = await db
+    .select({ photo: photos, job: jobs })
+    .from(photos)
+    .innerJoin(jobs, eq(jobs.id, photos.jobId))
+    .where(and(eq(photos.id, id), eq(jobs.userId, userId)))
+    .limit(1);
+  return row ?? null;
+}
+
+router.get("/jobs", async (req, res) => {
+  const list = await db
+    .select()
+    .from(jobs)
+    .where(eq(jobs.userId, req.userId!))
+    .orderBy(desc(jobs.createdAt));
   res.json(list);
 });
 
@@ -32,14 +56,19 @@ router.post("/jobs", async (req: Request, res: Response) => {
   }
   const [created] = await db
     .insert(jobs)
-    .values({ name: parsed.data.name, status: "draft", photoCount: 0 })
+    .values({
+      userId: req.userId!,
+      name: parsed.data.name,
+      status: "draft",
+      photoCount: 0,
+    })
     .returning();
   res.status(201).json(created);
 });
 
 router.get("/jobs/:id", async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const job = await loadJobWithPhotos(id);
+  const job = await loadJobWithPhotos(id, req.userId!);
   if (!job) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -49,6 +78,11 @@ router.get("/jobs/:id", async (req: Request, res: Response) => {
 
 router.delete("/jobs/:id", async (req: Request, res: Response) => {
   const id = Number(req.params.id);
+  const job = await loadOwnedJob(id, req.userId!);
+  if (!job) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   await db.delete(jobs).where(eq(jobs.id, id));
   res.status(204).end();
 });
@@ -60,7 +94,7 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     res.status(400).json({ error: "Invalid body" });
     return;
   }
-  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+  const job = await loadOwnedJob(id, req.userId!);
   if (!job) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -92,10 +126,13 @@ async function isJobCancelled(jobId: number, expected: "analyzing" | "finalizing
   return !j || j.status !== expected;
 }
 
-async function processPhotoPreview(photoId: number) {
+async function processPhotoPreview(photoId: number, userId: string) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p) return;
-  if (await isJobCancelled(p.jobId, "analyzing")) return;
+  if (await isJobCancelled(p.jobId, "analyzing")) {
+    await refundCredit(userId, `refund_preview_cancelled_pre:${photoId}`);
+    return;
+  }
   await db
     .update(photos)
     .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
@@ -105,7 +142,10 @@ async function processPhotoPreview(photoId: number) {
       storage,
       p.originalPath,
     );
-    if (await isJobCancelled(p.jobId, "analyzing")) return;
+    if (await isJobCancelled(p.jobId, "analyzing")) {
+      await refundCredit(userId, `refund_preview_cancelled_post:${photoId}`);
+      return;
+    }
     await db
       .update(photos)
       .set({
@@ -118,12 +158,16 @@ async function processPhotoPreview(photoId: number) {
       })
       .where(eq(photos.id, photoId));
   } catch (err) {
-    if (await isJobCancelled(p.jobId, "analyzing")) return;
+    if (await isJobCancelled(p.jobId, "analyzing")) {
+      await refundCredit(userId, `refund_preview_cancelled:${photoId}`);
+      return;
+    }
     const msg = err instanceof Error ? err.message : String(err);
     await db
       .update(photos)
       .set({ status: "error", errorMessage: msg, updatedAt: new Date() })
       .where(eq(photos.id, photoId));
+    await refundCredit(userId, `refund_preview_error:${photoId}`);
   }
 }
 
@@ -147,7 +191,7 @@ router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+  const job = await loadOwnedJob(id, req.userId!);
   if (!job) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -157,21 +201,15 @@ router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
     res.status(409).json({ error: "Job is not currently processing" });
     return;
   }
-  // Flip job status FIRST so cooperative checks in the pipeline short-circuit
-  // before any further DB writes from in-flight photo workers.
   const list = await db.select().from(photos).where(eq(photos.jobId, id));
   const hasFinals = list.some((p) => p.status === "final_ready");
   const hasPreviews = list.some(
     (p) => p.status === "preview_ready" || p.status === "final_ready",
   );
   let nextStatus: "finals_ready" | "previews_ready" | "error";
-  if (wasFinalizing && hasFinals) {
-    nextStatus = "finals_ready";
-  } else if (hasPreviews) {
-    nextStatus = "previews_ready";
-  } else {
-    nextStatus = "error";
-  }
+  if (wasFinalizing && hasFinals) nextStatus = "finals_ready";
+  else if (hasPreviews) nextStatus = "previews_ready";
+  else nextStatus = "error";
   await db
     .update(jobs)
     .set({ status: nextStatus, updatedAt: new Date() })
@@ -188,7 +226,7 @@ router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
         .where(eq(photos.id, p.id));
     }
   }
-  const result = await loadJobWithPhotos(id);
+  const result = await loadJobWithPhotos(id, req.userId!);
   res.json(result);
 });
 
@@ -198,7 +236,8 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+  const userId = req.userId!;
+  const job = await loadOwnedJob(id, userId);
   if (!job) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -212,19 +251,38 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     res.status(400).json({ error: "No photos in job" });
     return;
   }
+  const targets = list.filter(
+    (p) => p.status === "uploaded" || p.status === "error",
+  );
+  if (targets.length === 0) {
+    res.status(400).json({ error: "Nessuna foto da elaborare" });
+    return;
+  }
+  // Charge credits up-front (1 per photo). Refund per-photo on failure/cancel.
+  const charged: number[] = [];
+  try {
+    for (const p of targets) {
+      await chargeCredit(userId, `preview:${p.id}`);
+      charged.push(p.id);
+    }
+  } catch (err) {
+    for (const _ of charged) await refundCredit(userId, `refund_charge_failed`);
+    if (err instanceof InsufficientCreditsError) {
+      res.status(402).json({ error: "Crediti insufficienti" });
+      return;
+    }
+    throw err;
+  }
+
   await db
     .update(jobs)
     .set({ status: "analyzing", updatedAt: new Date() })
     .where(eq(jobs.id, id));
 
-  const targets = list.filter(
-    (p) => p.status === "uploaded" || p.status === "error",
-  );
-
   void (async () => {
     try {
       for (const p of targets) {
-        await processPhotoPreview(p.id);
+        await processPhotoPreview(p.id, userId);
       }
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const anyReady = refreshed.some(
@@ -241,7 +299,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     }
   })();
 
-  const refreshed = await loadJobWithPhotos(id);
+  const refreshed = await loadJobWithPhotos(id, userId);
   res.json(refreshed);
 });
 
@@ -284,7 +342,8 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+  const userId = req.userId!;
+  const job = await loadOwnedJob(id, userId);
   if (!job) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -320,7 +379,7 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
       await finalizeJobStatusAfterError(id).catch(() => undefined);
     }
   })();
-  const refreshed = await loadJobWithPhotos(id);
+  const refreshed = await loadJobWithPhotos(id, userId);
   res.json(refreshed);
 });
 
@@ -330,13 +389,13 @@ router.delete("/photos/:id", async (req: Request, res: Response) => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const [photo] = await db.select().from(photos).where(eq(photos.id, id)).limit(1);
-  if (!photo) {
+  const owned = await loadOwnedPhoto(id, req.userId!);
+  if (!owned) {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  const [job] = await db.select().from(jobs).where(eq(jobs.id, photo.jobId)).limit(1);
-  if (job && (job.status === "analyzing" || job.status === "finalizing")) {
+  const { photo, job } = owned;
+  if (job.status === "analyzing" || job.status === "finalizing") {
     res.status(409).json({ error: "Job is currently processing" });
     return;
   }
@@ -356,15 +415,16 @@ router.post("/photos/:id/approve", async (req: Request, res: Response) => {
     res.status(400).json({ error: "Invalid body" });
     return;
   }
+  const owned = await loadOwnedPhoto(id, req.userId!);
+  if (!owned) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const [updated] = await db
     .update(photos)
     .set({ approved: parsed.data.approved ? 1 : 0, updatedAt: new Date() })
     .where(eq(photos.id, id))
     .returning();
-  if (!updated) {
-    res.status(404).json({ error: "Not found" });
-    return;
-  }
   res.json(updated);
 });
 
@@ -376,11 +436,24 @@ router.post(
       res.status(400).json({ error: "Invalid id" });
       return;
     }
-    const [p] = await db.select().from(photos).where(eq(photos.id, id)).limit(1);
-    if (!p) {
+    const userId = req.userId!;
+    const owned = await loadOwnedPhoto(id, userId);
+    if (!owned) {
       res.status(404).json({ error: "Not found" });
       return;
     }
+    const { photo: p } = owned;
+
+    try {
+      await chargeCredit(userId, `regenerate:${id}`);
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        res.status(402).json({ error: "Crediti insufficienti" });
+        return;
+      }
+      throw err;
+    }
+
     await db
       .update(jobs)
       .set({ status: "analyzing", updatedAt: new Date() })
@@ -391,7 +464,7 @@ router.post(
       .where(eq(photos.id, id));
     void (async () => {
       try {
-        await processPhotoPreview(id);
+        await processPhotoPreview(id, userId);
       } catch (err) {
         req.log.error({ err }, "Regenerate failed");
       } finally {

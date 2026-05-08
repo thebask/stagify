@@ -8,7 +8,11 @@
 
 export * from "./addPhotoBody";
 export * from "./approvePhotoBody";
+export * from "./checkoutSession";
+export * from "./createCheckoutBody";
 export * from "./createJobBody";
+export * from "./creditPack";
+export * from "./creditsBalance";
 export * from "./errorEnvelope";
 export * from "./healthStatus";
 export * from "./job";

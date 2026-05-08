@@ -19,7 +19,11 @@ import type {
 import type {
   AddPhotoBody,
   ApprovePhotoBody,
+  CheckoutSession,
+  CreateCheckoutBody,
   CreateJobBody,
+  CreditPack,
+  CreditsBalance,
   ErrorEnvelope,
   HealthStatus,
   Job,
@@ -375,6 +379,242 @@ export function useGetStorageObject<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Current user's credit balance
+ */
+export const getGetMyCreditsUrl = () => {
+  return `/api/credits/me`;
+};
+
+export const getMyCredits = async (
+  options?: RequestInit,
+): Promise<CreditsBalance> => {
+  return customFetch<CreditsBalance>(getGetMyCreditsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMyCreditsQueryKey = () => {
+  return [`/api/credits/me`] as const;
+};
+
+export const getGetMyCreditsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyCredits>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyCredits>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMyCreditsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyCredits>>> = ({
+    signal,
+  }) => getMyCredits({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyCredits>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyCreditsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyCredits>>
+>;
+export type GetMyCreditsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Current user's credit balance
+ */
+
+export function useGetMyCredits<
+  TData = Awaited<ReturnType<typeof getMyCredits>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyCredits>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyCreditsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Available credit packs
+ */
+export const getListCreditPacksUrl = () => {
+  return `/api/credits/packs`;
+};
+
+export const listCreditPacks = async (
+  options?: RequestInit,
+): Promise<CreditPack[]> => {
+  return customFetch<CreditPack[]>(getListCreditPacksUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListCreditPacksQueryKey = () => {
+  return [`/api/credits/packs`] as const;
+};
+
+export const getListCreditPacksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCreditPacks>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listCreditPacks>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListCreditPacksQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listCreditPacks>>> = ({
+    signal,
+  }) => listCreditPacks({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCreditPacks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListCreditPacksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCreditPacks>>
+>;
+export type ListCreditPacksQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Available credit packs
+ */
+
+export function useListCreditPacks<
+  TData = Awaited<ReturnType<typeof listCreditPacks>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listCreditPacks>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListCreditPacksQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Start a Stripe Checkout session for a credit pack
+ */
+export const getCreateCreditCheckoutUrl = () => {
+  return `/api/credits/checkout`;
+};
+
+export const createCreditCheckout = async (
+  createCheckoutBody: CreateCheckoutBody,
+  options?: RequestInit,
+): Promise<CheckoutSession> => {
+  return customFetch<CheckoutSession>(getCreateCreditCheckoutUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createCheckoutBody),
+  });
+};
+
+export const getCreateCreditCheckoutMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createCreditCheckout>>,
+    TError,
+    { data: BodyType<CreateCheckoutBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createCreditCheckout>>,
+  TError,
+  { data: BodyType<CreateCheckoutBody> },
+  TContext
+> => {
+  const mutationKey = ["createCreditCheckout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createCreditCheckout>>,
+    { data: BodyType<CreateCheckoutBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createCreditCheckout(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateCreditCheckoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createCreditCheckout>>
+>;
+export type CreateCreditCheckoutMutationBody = BodyType<CreateCheckoutBody>;
+export type CreateCreditCheckoutMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Start a Stripe Checkout session for a credit pack
+ */
+export const useCreateCreditCheckout = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createCreditCheckout>>,
+    TError,
+    { data: BodyType<CreateCheckoutBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createCreditCheckout>>,
+  TError,
+  { data: BodyType<CreateCheckoutBody> },
+  TContext
+> => {
+  return useMutation(getCreateCreditCheckoutMutationOptions(options));
+};
 
 /**
  * @summary List all staging jobs

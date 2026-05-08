@@ -51,6 +51,38 @@ export const GetStorageObjectParams = zod.object({
 });
 
 /**
+ * @summary Current user's credit balance
+ */
+export const GetMyCreditsResponse = zod.object({
+  credits: zod.number(),
+  signupBonusGranted: zod.boolean(),
+});
+
+/**
+ * @summary Available credit packs
+ */
+export const ListCreditPacksResponseItem = zod.object({
+  id: zod.string(),
+  credits: zod.number(),
+  priceCents: zod.number(),
+  currency: zod.string(),
+  label: zod.string(),
+});
+export const ListCreditPacksResponse = zod.array(ListCreditPacksResponseItem);
+
+/**
+ * @summary Start a Stripe Checkout session for a credit pack
+ */
+
+export const CreateCreditCheckoutBody = zod.object({
+  packId: zod.string().min(1),
+});
+
+export const CreateCreditCheckoutResponse = zod.object({
+  url: zod.string(),
+});
+
+/**
  * @summary List all staging jobs
  */
 export const ListJobsResponseItem = zod.object({

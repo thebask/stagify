@@ -1,0 +1,111 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { eq } from "drizzle-orm";
+import { db, users } from "@workspace/db";
+import { getUncachableStripeClient } from "../lib/stripeClient";
+import { addCredits } from "../lib/credits";
+
+const router: IRouter = Router();
+
+export const CREDIT_PACKS = [
+  { id: "starter", credits: 10, priceCents: 900, label: "Starter" },
+  { id: "pro", credits: 50, priceCents: 2900, label: "Pro" },
+  { id: "studio", credits: 200, priceCents: 9900, label: "Studio" },
+] as const;
+
+router.get("/credits/me", async (req: Request, res: Response) => {
+  const userId = req.userId!;
+  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  res.json({
+    credits: u?.credits ?? 0,
+    signupBonusGranted: u?.signupBonusGranted ?? false,
+  });
+});
+
+router.get("/credits/packs", async (_req: Request, res: Response) => {
+  res.json(
+    CREDIT_PACKS.map((p) => ({
+      id: p.id,
+      credits: p.credits,
+      priceCents: p.priceCents,
+      currency: "eur",
+      label: p.label,
+    })),
+  );
+});
+
+router.post("/credits/checkout", async (req: Request, res: Response) => {
+  const userId = req.userId!;
+  const email = req.userEmail ?? undefined;
+  const packId = String(req.body?.packId ?? "");
+  const pack = CREDIT_PACKS.find((p) => p.id === packId);
+  if (!pack) {
+    res.status(400).json({ error: "Invalid pack" });
+    return;
+  }
+  const stripe = await getUncachableStripeClient();
+
+  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  let customerId = u?.stripeCustomerId ?? undefined;
+  if (!customerId) {
+    const customer = await stripe.customers.create({
+      email,
+      metadata: { userId },
+    });
+    customerId = customer.id;
+    await db
+      .update(users)
+      .set({ stripeCustomerId: customerId, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  const proto =
+    (req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0] ||
+    req.protocol ||
+    "https";
+  const host = req.get("host");
+  const base = `${proto}://${host}`;
+  const appBase = "/stagify";
+
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    customer: customerId,
+    line_items: [
+      {
+        price_data: {
+          currency: "eur",
+          unit_amount: pack.priceCents,
+          product_data: {
+            name: `Stagify — Pacchetto ${pack.label}`,
+            description: `${pack.credits} crediti foto`,
+          },
+        },
+        quantity: 1,
+      },
+    ],
+    metadata: { userId, packId: pack.id, credits: String(pack.credits) },
+    payment_intent_data: {
+      metadata: { userId, packId: pack.id, credits: String(pack.credits) },
+    },
+    success_url: `${base}${appBase}/app?checkout=success`,
+    cancel_url: `${base}${appBase}/app?checkout=cancel`,
+  });
+
+  res.json({ url: session.url });
+});
+
+export async function handleStripeCheckoutCompleted(session: any, eventId?: string) {
+  const userId = session?.metadata?.userId as string | undefined;
+  const credits = Number(session?.metadata?.credits ?? 0);
+  const packId = session?.metadata?.packId as string | undefined;
+  const sessionId = session?.id as string | undefined;
+  if (!userId || !credits || credits <= 0 || !sessionId) return;
+  if (session?.payment_status && session.payment_status !== "paid") return;
+  await addCredits(
+    userId,
+    credits,
+    `purchase:${packId ?? "unknown"}${eventId ? `:${eventId}` : ""}`,
+    sessionId,
+  );
+}
+
+export default router;

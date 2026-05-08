@@ -166,7 +166,7 @@ export function NewJob() {
         description: "Le tue foto sono state caricate con successo.",
       });
       
-      setLocation(`/jobs/${job.id}`);
+      setLocation(`/app/jobs/${job.id}`);
     } catch (error) {
       console.error(error);
       toast({

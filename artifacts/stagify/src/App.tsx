@@ -1,35 +1,208 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
+import { publishableKeyFromHost } from "@clerk/react/internal";
+import { shadcn } from "@clerk/themes";
+import { itIT } from "@clerk/localizations";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { Home } from "@/pages/home";
 import { NewJob } from "@/pages/new-job";
 import { JobDetails } from "@/pages/job-details";
+import { Landing, BlogPlaceholder } from "@/pages/landing";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || "/"
+    : path;
+}
+
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+
+if (!clerkPubKey) {
+  throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY");
+}
 
 const queryClient = new QueryClient();
+
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: "clerk",
+  options: {
+    logoPlacement: "inside" as const,
+    logoLinkUrl: basePath || "/",
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+    socialButtonsPlacement: "top" as const,
+  },
+  variables: {
+    colorPrimary: "hsl(60, 15%, 40%)",
+    colorForeground: "hsl(180, 10%, 10%)",
+    colorMutedForeground: "hsl(180, 6%, 40%)",
+    colorDanger: "hsl(0, 70%, 45%)",
+    colorBackground: "hsl(40, 33%, 99%)",
+    colorInput: "hsl(40, 33%, 98%)",
+    colorInputForeground: "hsl(180, 10%, 10%)",
+    colorNeutral: "hsl(40, 10%, 80%)",
+    fontFamily: "'Plus Jakarta Sans', sans-serif",
+    borderRadius: "0.6rem",
+  },
+  elements: {
+    rootBox: "w-full flex justify-center",
+    cardBox: "bg-white rounded-2xl w-[440px] max-w-full overflow-hidden shadow-xl",
+    card: "!shadow-none !border-0 !bg-transparent !rounded-none",
+    footer: "!shadow-none !border-0 !bg-transparent !rounded-none",
+    headerTitle: "font-serif text-2xl text-foreground",
+    headerSubtitle: "text-muted-foreground text-sm",
+    socialButtonsBlockButton: "border bg-background hover:bg-accent",
+    socialButtonsBlockButtonText: "text-foreground font-medium",
+    formFieldLabel: "text-foreground text-sm",
+    formFieldInput: "bg-background border text-foreground",
+    formButtonPrimary: "bg-primary text-primary-foreground hover:bg-primary/90",
+    footerActionLink: "text-primary hover:underline",
+    footerActionText: "text-muted-foreground",
+    dividerText: "text-muted-foreground",
+    dividerLine: "bg-border",
+    identityPreviewEditButton: "text-primary",
+    formFieldSuccessText: "text-primary",
+    alertText: "text-foreground",
+    alert: "bg-muted",
+    otpCodeFieldInput: "bg-background border text-foreground",
+    formFieldRow: "",
+    main: "",
+    logoBox: "mb-2",
+    logoImage: "h-8",
+  },
+};
+
+function SignInPage() {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
+      <SignIn
+        routing="path"
+        path={`${basePath}/sign-in`}
+        signUpUrl={`${basePath}/sign-up`}
+        forceRedirectUrl={`${basePath}/app`}
+      />
+    </div>
+  );
+}
+
+function SignUpPage() {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
+      <SignUp
+        routing="path"
+        path={`${basePath}/sign-up`}
+        signInUrl={`${basePath}/sign-in`}
+        forceRedirectUrl={`${basePath}/app`}
+      />
+    </div>
+  );
+}
+
+function HomeRedirect() {
+  return (
+    <>
+      <Show when="signed-in">
+        <Redirect to="/app" />
+      </Show>
+      <Show when="signed-out">
+        <Landing />
+      </Show>
+    </>
+  );
+}
+
+function Protected({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <Show when="signed-in">{children}</Show>
+      <Show when="signed-out">
+        <Redirect to="/sign-in" />
+      </Show>
+    </>
+  );
+}
+
+function ClerkQueryCacheInvalidator() {
+  const { addListener } = useClerk();
+  const qc = useQueryClient();
+  const prev = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const off = addListener(({ user }) => {
+      const id = user?.id ?? null;
+      if (prev.current !== undefined && prev.current !== id) qc.clear();
+      prev.current = id;
+    });
+    return off;
+  }, [addListener, qc]);
+  return null;
+}
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
-      <Route path="/jobs/new" component={NewJob} />
-      <Route path="/jobs/:id" component={JobDetails} />
+      <Route path="/" component={HomeRedirect} />
+      <Route path="/blog" component={BlogPlaceholder} />
+      <Route path="/sign-in/*?" component={SignInPage} />
+      <Route path="/sign-up/*?" component={SignUpPage} />
+      <Route path="/app">
+        <Protected>
+          <Home />
+        </Protected>
+      </Route>
+      <Route path="/app/jobs/new">
+        <Protected>
+          <NewJob />
+        </Protected>
+      </Route>
+      <Route path="/app/jobs/:id">
+        <Protected>
+          <JobDetails />
+        </Protected>
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
 }
 
+function ClerkProviderWithRoutes() {
+  const [, setLocation] = useLocation();
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      {...(clerkProxyUrl ? { proxyUrl: clerkProxyUrl } : {})}
+      localization={itIT}
+      appearance={clerkAppearance}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      <QueryClientProvider client={queryClient}>
+        <ClerkQueryCacheInvalidator />
+        <TooltipProvider>
+          <Router />
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ClerkProvider>
+  );
+}
+
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <WouterRouter base={basePath}>
+      <ClerkProviderWithRoutes />
+    </WouterRouter>
   );
 }
 

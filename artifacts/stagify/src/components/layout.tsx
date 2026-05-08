@@ -1,24 +1,119 @@
 import { Link } from "wouter";
+import { Show, useUser, useClerk } from "@clerk/react";
+import { Sparkles, LogOut, User as UserIcon } from "lucide-react";
+import { useGetMyCredits } from "@workspace/api-client-react";
+import { useState } from "react";
+import { BuyCreditsModal } from "./buy-credits-modal";
 
 interface LayoutProps {
   children: React.ReactNode;
 }
 
+function CreditsBadge({ onBuy }: { onBuy: () => void }) {
+  const { data, isLoading } = useGetMyCredits();
+  const credits = data?.credits ?? 0;
+  return (
+    <button
+      type="button"
+      onClick={onBuy}
+      className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent transition-colors"
+      data-testid="badge-credits"
+    >
+      <Sparkles className="w-4 h-4 text-primary" />
+      <span className="font-medium">
+        {isLoading ? "—" : credits} {credits === 1 ? "credito" : "crediti"}
+      </span>
+      <span className="text-xs text-muted-foreground">· Acquista</span>
+    </button>
+  );
+}
+
+function UserMenu() {
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const [open, setOpen] = useState(false);
+  const initial = (user?.firstName ?? user?.primaryEmailAddress?.emailAddress ?? "U")
+    .charAt(0)
+    .toUpperCase();
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-9 h-9 rounded-full bg-primary/10 text-primary font-medium flex items-center justify-center hover:bg-primary/20 transition-colors"
+        data-testid="btn-user-menu"
+      >
+        {initial}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 mt-2 w-56 bg-card border rounded-lg shadow-lg py-2 z-50">
+            <div className="px-3 py-2 border-b">
+              <div className="text-sm font-medium truncate">
+                {user?.firstName ?? user?.primaryEmailAddress?.emailAddress}
+              </div>
+              {user?.firstName && (
+                <div className="text-xs text-muted-foreground truncate">
+                  {user?.primaryEmailAddress?.emailAddress}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
+              data-testid="btn-signout"
+            >
+              <LogOut className="w-4 h-4" /> Esci
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Layout({ children }: LayoutProps) {
+  const [buyOpen, setBuyOpen] = useState(false);
   return (
     <div className="min-h-[100dvh] flex flex-col w-full bg-background selection:bg-primary selection:text-primary-foreground">
       <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-sm">
         <div className="container mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="font-serif text-2xl tracking-tight text-primary transition-opacity hover:opacity-80" data-testid="link-home">
+          <Link
+            href="/app"
+            className="font-serif text-2xl tracking-tight text-primary transition-opacity hover:opacity-80"
+            data-testid="link-home"
+          >
             Stagify
           </Link>
-          <nav className="flex items-center space-x-6">
-            <Link href="/" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-dashboard">
+          <nav className="flex items-center space-x-4">
+            <Link
+              href="/app"
+              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              data-testid="link-dashboard"
+            >
               I tuoi progetti
             </Link>
-            <Link href="/jobs/new" className="text-sm font-medium bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 transition-colors" data-testid="link-new-job">
+            <Link
+              href="/app/jobs/new"
+              className="text-sm font-medium bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 transition-colors"
+              data-testid="link-new-job"
+            >
               Nuovo progetto
             </Link>
+            <Show when="signed-in">
+              <CreditsBadge onBuy={() => setBuyOpen(true)} />
+              <UserMenu />
+            </Show>
+            <Show when="signed-out">
+              <Link
+                href="/sign-in"
+                className="text-sm font-medium text-foreground hover:underline flex items-center gap-1"
+              >
+                <UserIcon className="w-4 h-4" /> Accedi
+              </Link>
+            </Show>
           </nav>
         </div>
       </header>
@@ -30,6 +125,7 @@ export function Layout({ children }: LayoutProps) {
           &copy; {new Date().getFullYear()} Stagify. Tutti i diritti riservati.
         </div>
       </footer>
+      <BuyCreditsModal open={buyOpen} onClose={() => setBuyOpen(false)} />
     </div>
   );
 }

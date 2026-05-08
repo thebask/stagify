@@ -79,3 +79,25 @@ export interface AddPhotoBody {
 export interface ApprovePhotoBody {
   approved: boolean;
 }
+
+export interface CreditsBalance {
+  credits: number;
+  signupBonusGranted: boolean;
+}
+
+export interface CreditPack {
+  id: string;
+  credits: number;
+  priceCents: number;
+  currency: string;
+  label: string;
+}
+
+export interface CreateCheckoutBody {
+  /** @minLength 1 */
+  packId: string;
+}
+
+export interface CheckoutSession {
+  url: string;
+}
