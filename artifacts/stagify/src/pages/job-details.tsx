@@ -161,6 +161,8 @@ export function JobDetails() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ beforeUrl: string; afterUrl: string | null; name: string; isFinal: boolean; view: "before" | "after" } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragDepthRef = useRef(0);
 
   const handleGeneratePreviews = async () => {
     try {
@@ -599,11 +601,63 @@ export function JobDetails() {
         })}
 
         {canMutatePhotos && !isFinalsReady && !photoLimitReached && (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="rounded-2xl border-2 border-dashed border-muted-foreground/30 hover:border-primary/50 hover:bg-primary/5 transition-colors flex flex-col items-center justify-center py-16 text-muted-foreground hover:text-primary disabled:opacity-50"
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => !uploading && fileInputRef.current?.click()}
+            onKeyDown={(e) => {
+              if ((e.key === "Enter" || e.key === " ") && !uploading) {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            onDragEnter={(e) => {
+              if (uploading) return;
+              if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+              e.preventDefault();
+              dragDepthRef.current += 1;
+              setIsDragging(true);
+            }}
+            onDragOver={(e) => {
+              if (uploading) return;
+              if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDragLeave={(e) => {
+              if (uploading) return;
+              e.preventDefault();
+              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+              if (dragDepthRef.current === 0) setIsDragging(false);
+            }}
+            onDrop={(e) => {
+              if (uploading) return;
+              e.preventDefault();
+              dragDepthRef.current = 0;
+              setIsDragging(false);
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                const slots = Math.max(0, 10 - job.photos.length);
+                const dropped = Array.from(e.dataTransfer.files);
+                if (dropped.length > slots) {
+                  toast({
+                    variant: "destructive",
+                    title: "Too many photos",
+                    description: `Only ${slots} more photos fit in this project (10 max). Drop fewer photos.`,
+                  });
+                  return;
+                }
+                const dt = new DataTransfer();
+                dropped.forEach((f) => dt.items.add(f));
+                handleAddFiles(dt.files);
+              }
+            }}
+            className={cn(
+              "rounded-2xl border-2 border-dashed transition-colors flex flex-col items-center justify-center py-16 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+              uploading && "opacity-50 cursor-not-allowed",
+              isDragging
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-muted-foreground/30 hover:border-primary/50 hover:bg-primary/5 text-muted-foreground hover:text-primary",
+            )}
             data-testid="btn-add-photos-tile"
           >
             {uploading ? (
@@ -611,9 +665,17 @@ export function JobDetails() {
             ) : (
               <UploadCloud className="w-10 h-10 mb-3" />
             )}
-            <span className="font-medium">{uploading ? "Uploading..." : "Add more photos"}</span>
-            <span className="text-xs mt-1">{job.photos.length}/10</span>
-          </button>
+            <span className="font-medium">
+              {uploading
+                ? "Uploading..."
+                : isDragging
+                ? "Drop the photos here"
+                : "Add more photos"}
+            </span>
+            <span className="text-xs mt-1">
+              {isDragging ? "Release to upload" : `${job.photos.length}/10 — or drag and drop here`}
+            </span>
+          </div>
         )}
       </div>
 
