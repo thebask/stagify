@@ -492,6 +492,11 @@ components:
         previewPath:
           type: string
           nullable: true
+        previousPreviews:
+          type: array
+          description: Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.
+          items:
+            type: string
         finalPath:
           type: string
           nullable: true

@@ -128,6 +128,12 @@ export const GetJobResponse = zod.object({
       originalPath: zod.string(),
       originalName: zod.string(),
       previewPath: zod.string().nullish(),
+      previousPreviews: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+        ),
       finalPath: zod.string().nullish(),
       status: zod
         .string()
@@ -190,6 +196,12 @@ export const CancelJobResponse = zod.object({
       originalPath: zod.string(),
       originalName: zod.string(),
       previewPath: zod.string().nullish(),
+      previousPreviews: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+        ),
       finalPath: zod.string().nullish(),
       status: zod
         .string()
@@ -232,6 +244,12 @@ export const GenerateJobPreviewsResponse = zod.object({
       originalPath: zod.string(),
       originalName: zod.string(),
       previewPath: zod.string().nullish(),
+      previousPreviews: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+        ),
       finalPath: zod.string().nullish(),
       status: zod
         .string()
@@ -274,6 +292,12 @@ export const GenerateJobFinalsResponse = zod.object({
       originalPath: zod.string(),
       originalName: zod.string(),
       previewPath: zod.string().nullish(),
+      previousPreviews: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+        ),
       finalPath: zod.string().nullish(),
       status: zod
         .string()
@@ -321,6 +345,12 @@ export const UpdatePhotoResponse = zod.object({
   originalPath: zod.string(),
   originalName: zod.string(),
   previewPath: zod.string().nullish(),
+  previousPreviews: zod
+    .array(zod.string())
+    .optional()
+    .describe(
+      "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+    ),
   finalPath: zod.string().nullish(),
   status: zod
     .string()
@@ -355,6 +385,12 @@ export const ApprovePhotoResponse = zod.object({
   originalPath: zod.string(),
   originalName: zod.string(),
   previewPath: zod.string().nullish(),
+  previousPreviews: zod
+    .array(zod.string())
+    .optional()
+    .describe(
+      "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+    ),
   finalPath: zod.string().nullish(),
   status: zod
     .string()
@@ -385,6 +421,12 @@ export const RegeneratePhotoPreviewResponse = zod.object({
   originalPath: zod.string(),
   originalName: zod.string(),
   previewPath: zod.string().nullish(),
+  previousPreviews: zod
+    .array(zod.string())
+    .optional()
+    .describe(
+      "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+    ),
   finalPath: zod.string().nullish(),
   status: zod
     .string()

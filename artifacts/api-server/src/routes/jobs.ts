@@ -497,9 +497,18 @@ router.post(
       .update(jobs)
       .set({ status: "analyzing", updatedAt: new Date() })
       .where(eq(jobs.id, p.jobId));
+    const history = Array.isArray(p.previousPreviews) ? p.previousPreviews : [];
+    const nextHistory = p.previewPath
+      ? [...history, p.previewPath].slice(-10)
+      : history;
     await db
       .update(photos)
-      .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
+      .set({
+        status: "analyzing",
+        errorMessage: null,
+        previousPreviews: nextHistory,
+        updatedAt: new Date(),
+      })
       .where(eq(photos.id, id));
     void (async () => {
       try {

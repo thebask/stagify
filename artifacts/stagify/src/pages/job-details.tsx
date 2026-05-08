@@ -571,6 +571,61 @@ export function JobDetails() {
                 />
               </div>
 
+              {photo.previousPreviews && photo.previousPreviews.length > 0 && (
+                <div className="px-5 py-4 border-t bg-muted/10">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary/15 text-primary">
+                        <RefreshCw className="w-3 h-3" />
+                      </span>
+                      Previous versions
+                      <span className="text-muted-foreground font-normal">
+                        ({photo.previousPreviews.length})
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Click to view full size
+                    </span>
+                  </div>
+                  <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1">
+                    {[...photo.previousPreviews]
+                      .map((path, i) => ({ path, version: i + 1 }))
+                      .reverse()
+                      .map(({ path, version }) => (
+                        <button
+                          key={`${photo.id}-prev-${version}`}
+                          type="button"
+                          onClick={() =>
+                            setZoomedPhoto({
+                              beforeUrl: getImageUrl(photo.originalPath),
+                              afterUrl: getImageUrl(path),
+                              name: `${photo.originalName} — v${version}`,
+                              isFinal: false,
+                              view: "after",
+                            })
+                          }
+                          className="group relative shrink-0 w-28 h-20 rounded-lg overflow-hidden border border-border hover:border-primary/60 hover:shadow-md transition-all"
+                          title={`Version ${version}`}
+                          data-testid={`prev-version-${photo.id}-${version}`}
+                        >
+                          <img
+                            src={getImageUrl(path)}
+                            alt={`Version ${version}`}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                          <span className="absolute bottom-1 left-1 bg-background/85 backdrop-blur px-1.5 py-0.5 rounded text-[10px] font-mono font-medium">
+                            v{version}
+                          </span>
+                          <span className="absolute inset-0 flex items-center justify-center bg-background/0 group-hover:bg-background/40 transition-colors">
+                            <Maximize2 className="w-4 h-4 text-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t bg-muted/10">
                 <div className="flex flex-wrap gap-2">
                   {hasComparison && photo.status !== 'finalizing' && canMutatePhotos && (

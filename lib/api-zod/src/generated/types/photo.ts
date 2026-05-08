@@ -12,6 +12,8 @@ export interface Photo {
   originalPath: string;
   originalName: string;
   previewPath?: string | null;
+  /** Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview. */
+  previousPreviews?: string[];
   finalPath?: string | null;
   /** uploaded | analyzing | preview_ready | finalizing | final_ready | error */
   status: string;

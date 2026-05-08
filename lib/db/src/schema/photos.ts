@@ -18,6 +18,7 @@ export const photos = pgTable("photos", {
   originalPath: text("original_path").notNull(),
   originalName: text("original_name").notNull(),
   previewPath: text("preview_path"),
+  previousPreviews: jsonb("previous_previews").$type<string[]>().notNull().default([]),
   finalPath: text("final_path"),
   status: text("status").notNull().default("uploaded"),
   errorMessage: text("error_message"),
