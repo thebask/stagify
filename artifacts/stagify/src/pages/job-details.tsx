@@ -334,7 +334,7 @@ export function JobDetails() {
               data-testid="btn-generate-previews"
             >
               <Wand2 className="w-4 h-4 mr-2" />
-              {isPreviewsReady ? "Analyze new photos" : "Generate previews"}
+              Analyze and make it better
             </Button>
           )}
 
@@ -599,6 +599,31 @@ export function JobDetails() {
             </div>
           );
         })}
+
+        {canMutatePhotos &&
+          job.photos.some((p) => p.status === "uploaded" || p.status === "error") && (
+            <div className="rounded-2xl border border-primary/20 bg-primary/5 px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-in fade-in slide-in-from-bottom-2">
+              <div className="min-w-0">
+                <p className="font-serif text-lg text-foreground">
+                  {job.photos.filter((p) => p.status === "uploaded" || p.status === "error").length} photo
+                  {job.photos.filter((p) => p.status === "uploaded" || p.status === "error").length === 1 ? "" : "s"} ready to be staged
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Add specific instructions on each photo if you want, then start the analysis.
+                </p>
+              </div>
+              <Button
+                size="lg"
+                onClick={handleGeneratePreviews}
+                disabled={generatePreviews.isPending}
+                className="shadow-sm shrink-0"
+                data-testid="btn-generate-previews-inline"
+              >
+                <Wand2 className="w-4 h-4 mr-2" />
+                Analyze and make it better
+              </Button>
+            </div>
+          )}
 
         {canMutatePhotos && !isFinalsReady && !photoLimitReached && (
           <div
