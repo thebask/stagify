@@ -1610,6 +1610,90 @@ export const useRegeneratePhotoPreview = <
 };
 
 /**
+ * @summary Generate the high-quality final render for a single approved photo
+ */
+export const getGeneratePhotoFinalUrl = (id: number) => {
+  return `/api/photos/${id}/generate-final`;
+};
+
+export const generatePhotoFinal = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Photo> => {
+  return customFetch<Photo>(getGeneratePhotoFinalUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getGeneratePhotoFinalMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generatePhotoFinal>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generatePhotoFinal>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["generatePhotoFinal"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generatePhotoFinal>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return generatePhotoFinal(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GeneratePhotoFinalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generatePhotoFinal>>
+>;
+
+export type GeneratePhotoFinalMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Generate the high-quality final render for a single approved photo
+ */
+export const useGeneratePhotoFinal = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generatePhotoFinal>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generatePhotoFinal>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getGeneratePhotoFinalMutationOptions(options));
+};
+
+/**
  * @summary Promote a previous preview version back to be the current preview
  */
 export const getRestorePhotoPreviewUrl = (id: number) => {

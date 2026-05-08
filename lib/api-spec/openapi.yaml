@@ -411,6 +411,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Photo"
+  /photos/{id}/generate-final:
+    post:
+      operationId: generatePhotoFinal
+      tags: [jobs]
+      summary: Generate the high-quality final render for a single approved photo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
   /photos/{id}/restore-preview:
     post:
       operationId: restorePhotoPreview

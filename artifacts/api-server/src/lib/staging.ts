@@ -206,6 +206,31 @@ async function downloadObjectToTemp(
   };
 }
 
+// gpt-image-1 only supports a fixed set of sizes (1024x1024, 1536x1024, 1024x1536).
+// Stagify's UI is always 16:9 so we center-crop the generated image to a true
+// 16:9 aspect ratio before uploading.
+async function cropTo16x9(buffer: Buffer): Promise<Buffer> {
+  const meta = await sharp(buffer).metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  if (!w || !h) return buffer;
+  const targetH = Math.round((w * 9) / 16);
+  if (targetH >= h) {
+    // Image is taller than 16:9 ratio expects — crop width instead.
+    const targetW = Math.round((h * 16) / 9);
+    const left = Math.floor((w - targetW) / 2);
+    return sharp(buffer)
+      .extract({ left, top: 0, width: targetW, height: h })
+      .png()
+      .toBuffer();
+  }
+  const top = Math.floor((h - targetH) / 2);
+  return sharp(buffer)
+    .extract({ left: 0, top, width: w, height: targetH })
+    .png()
+    .toBuffer();
+}
+
 async function uploadBufferToStorage(
   storage: ObjectStorageService,
   buffer: Buffer,
@@ -300,13 +325,14 @@ export async function runPreviewPipeline(
     const dataUrl = await fileToDataUrl(filePath, contentType);
     const vision = await analyzePhoto(dataUrl);
     const prompt = buildPrompt(vision, userNotes);
-    const buffer = await editImageBuffer(
+    const rawBuffer = await editImageBuffer(
       filePath,
       contentType,
       prompt,
       "1536x1024",
       "low",
     );
+    const buffer = await cropTo16x9(rawBuffer);
     const previewObjectPath = await uploadBufferToStorage(storage, buffer);
     logger.info({ id, previewObjectPath }, "Preview pipeline done");
     return { vision, prompt, previewObjectPath };
@@ -327,13 +353,14 @@ export async function runFinalPipeline(
     originalObjectPath,
   );
   try {
-    const buffer = await editImageBuffer(
+    const rawBuffer = await editImageBuffer(
       filePath,
       contentType,
       prompt,
       "1536x1024",
       "high",
     );
+    const buffer = await cropTo16x9(rawBuffer);
     const finalObjectPath = await uploadBufferToStorage(storage, buffer);
     logger.info({ id, finalObjectPath }, "Final pipeline done");
     return { finalObjectPath };

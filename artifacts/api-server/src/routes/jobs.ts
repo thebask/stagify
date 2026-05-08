@@ -547,6 +547,78 @@ router.post(
 );
 
 router.post(
+  "/photos/:id/generate-final",
+  async (req: Request, res: Response) => {
+    const id = parseId(req.params.id);
+    if (id === null) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const owned = await loadOwnedPhoto(id, req.userId!);
+    if (!owned) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const { photo: p, job } = owned;
+    if (job.status === "analyzing" || job.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
+      return;
+    }
+    if (p.approved !== 1 || !p.prompt) {
+      res
+        .status(400)
+        .json({ error: "Photo must be approved before generating the final" });
+      return;
+    }
+    if (p.finalPath) {
+      res.status(400).json({ error: "Final already generated" });
+      return;
+    }
+    await db
+      .update(jobs)
+      .set({ status: "finalizing", updatedAt: new Date() })
+      .where(eq(jobs.id, p.jobId));
+    await db
+      .update(photos)
+      .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
+      .where(eq(photos.id, id));
+    void (async () => {
+      try {
+        await processPhotoFinal(id);
+      } catch (err) {
+        req.log.error({ err }, "Per-photo final failed");
+      } finally {
+        const refreshed = await db
+          .select()
+          .from(photos)
+          .where(eq(photos.jobId, p.jobId));
+        const stillProcessing = refreshed.some(
+          (ph) => ph.status === "finalizing" || ph.status === "analyzing",
+        );
+        if (!stillProcessing) {
+          const finalsCount = refreshed.filter(
+            (ph) => ph.status === "final_ready",
+          ).length;
+          await db
+            .update(jobs)
+            .set({
+              status: finalsCount > 0 ? "finals_ready" : "previews_ready",
+              updatedAt: new Date(),
+            })
+            .where(eq(jobs.id, p.jobId));
+        }
+      }
+    })();
+    const [updated] = await db
+      .select()
+      .from(photos)
+      .where(eq(photos.id, id))
+      .limit(1);
+    res.json(updated);
+  },
+);
+
+router.post(
   "/photos/:id/restore-preview",
   async (req: Request, res: Response) => {
     const id = parseId(req.params.id);

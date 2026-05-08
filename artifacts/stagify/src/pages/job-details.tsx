@@ -4,7 +4,7 @@ import { useRoute } from "wouter";
 import {
   useGetJob,
   useGenerateJobPreviews,
-  useGenerateJobFinals,
+  useGeneratePhotoFinal,
   useApprovePhoto,
   useRegeneratePhotoPreview,
   useRestorePhotoPreview,
@@ -166,7 +166,7 @@ export function JobDetails() {
   });
 
   const generatePreviews = useGenerateJobPreviews();
-  const generateFinals = useGenerateJobFinals();
+  const generatePhotoFinal = useGeneratePhotoFinal();
   const approvePhoto = useApprovePhoto();
   const regeneratePreview = useRegeneratePhotoPreview();
   const restorePreview = useRestorePhotoPreview();
@@ -201,13 +201,13 @@ export function JobDetails() {
     }
   };
 
-  const handleGenerateFinals = async () => {
+  const handleGeneratePhotoFinal = async (photoId: number) => {
     try {
-      await generateFinals.mutateAsync({ id: jobId });
+      await generatePhotoFinal.mutateAsync({ id: photoId });
       queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-      toast({ title: "Final renders started", description: "Generating high-resolution renders." });
+      toast({ title: "HD render started", description: "Generating the high-resolution version." });
     } catch (e) {
-      toast({ variant: "destructive", title: "Error", description: "Could not start final renders." });
+      toast({ variant: "destructive", title: "Error", description: "Could not start the HD render." });
     }
   };
 
@@ -334,7 +334,6 @@ export function JobDetails() {
   const isProcessing = isAnalyzing || isFinalizing;
   const canMutatePhotos = !isProcessing;
 
-  const hasApprovedPhotos = job.photos.some(p => p.approved === 1);
   const photoLimitReached = job.photos.length >= 10;
 
   return (
@@ -392,20 +391,7 @@ export function JobDetails() {
             </Button>
           )}
 
-          {isPreviewsReady && (
-            <Button 
-              size="lg" 
-              onClick={handleGenerateFinals}
-              disabled={generateFinals.isPending || !hasApprovedPhotos}
-              className="shadow-sm"
-              data-testid="btn-generate-finals"
-            >
-              <Check className="w-4 h-4 mr-2" />
-              Generate finals
-            </Button>
-          )}
-
-          {isFinalsReady && (
+          {(isPreviewsReady || isFinalsReady) && (
             <Button 
               size="lg" 
               variant="outline"
@@ -694,6 +680,18 @@ export function JobDetails() {
                         <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
                         Regenerate
                       </Button>
+                      {photo.approved === 1 && !photo.finalPath && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleGeneratePhotoFinal(photo.id)}
+                          disabled={generatePhotoFinal.isPending}
+                          className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
+                          data-testid={`btn-generate-final-${photo.id}`}
+                        >
+                          <Sparkles className="w-4 h-4 mr-2" />
+                          Generate HD final
+                        </Button>
+                      )}
                     </>
                   )}
                   {photo.status === "error" && canMutatePhotos && (
