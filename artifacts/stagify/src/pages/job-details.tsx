@@ -267,13 +267,27 @@ export function JobDetails() {
     }
   };
 
-  const handleDownload = (url: string, filename: string) => {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `stagify_${filename}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const handleDownload = async (url: string, filename: string) => {
+    try {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = `stagify_${filename}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      toast({ title: "Download started", description: `stagify_${filename}` });
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Download failed",
+        description: "Could not save the image. Try again.",
+      });
+    }
   };
 
   if (isLoading) {
