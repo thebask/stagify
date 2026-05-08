@@ -9,6 +9,8 @@ import {
   Check,
   ArrowRight,
 } from "lucide-react";
+import beforeKitchen from "@assets/5840e605-f0c3-4aa3-ac3a-34611cb93c3f_1778203891105.avif";
+import afterKitchen from "@assets/a5eb5b06-1690-4482-9721-72d48eed2e62_1778203869616.png";
 
 const basePath = import.meta.env.BASE_URL;
 
@@ -103,14 +105,19 @@ function BeforeAfter() {
     <section className="container mx-auto px-6 pb-24">
       <div className="grid md:grid-cols-2 gap-6 max-w-5xl mx-auto">
         {[
-          { label: "Before", img: "https://images.unsplash.com/photo-1527030280862-64139fba04ca?w=900&q=80" },
-          { label: "After", img: "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=900&q=80" },
+          { label: "Before", img: beforeKitchen },
+          { label: "After", img: afterKitchen },
         ].map((item) => (
           <div
             key={item.label}
             className="relative rounded-2xl overflow-hidden border shadow-sm aspect-[4/3] bg-muted"
           >
-            <img src={item.img} alt={item.label} className="w-full h-full object-cover" />
+            <img
+              src={item.img}
+              alt={item.label}
+              className="w-full h-full object-cover"
+              loading="lazy"
+            />
             <div className="absolute top-4 left-4 bg-background/90 backdrop-blur px-3 py-1 rounded-full text-xs font-medium">
               {item.label}
             </div>
