@@ -443,3 +443,48 @@ export const RegeneratePhotoPreviewResponse = zod.object({
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
+
+/**
+ * @summary Promote a previous preview version back to be the current preview
+ */
+export const RestorePhotoPreviewParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const RestorePhotoPreviewBody = zod.object({
+  previewPath: zod
+    .string()
+    .min(1)
+    .describe(
+      "One of the entries currently in the photo's previousPreviews array",
+    ),
+});
+
+export const RestorePhotoPreviewResponse = zod.object({
+  id: zod.number(),
+  jobId: zod.number(),
+  originalPath: zod.string(),
+  originalName: zod.string(),
+  previewPath: zod.string().nullish(),
+  previousPreviews: zod
+    .array(zod.string())
+    .optional()
+    .describe(
+      "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+    ),
+  finalPath: zod.string().nullish(),
+  status: zod
+    .string()
+    .describe(
+      "uploaded | analyzing | preview_ready | finalizing | final_ready | error",
+    ),
+  errorMessage: zod.string().nullish(),
+  prompt: zod.string().nullish(),
+  userNotes: zod
+    .string()
+    .nullish()
+    .describe("Optional user-provided instructions appended to the AI prompt"),
+  approved: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});

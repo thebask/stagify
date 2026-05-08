@@ -7,6 +7,7 @@ import {
   useGenerateJobFinals,
   useApprovePhoto,
   useRegeneratePhotoPreview,
+  useRestorePhotoPreview,
   useDeletePhoto,
   useAddJobPhoto,
   useCancelJob,
@@ -19,7 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -168,6 +169,7 @@ export function JobDetails() {
   const generateFinals = useGenerateJobFinals();
   const approvePhoto = useApprovePhoto();
   const regeneratePreview = useRegeneratePhotoPreview();
+  const restorePreview = useRestorePhotoPreview();
   const deletePhoto = useDeletePhoto();
   const addPhoto = useAddJobPhoto();
   const cancelJob = useCancelJob();
@@ -226,6 +228,16 @@ export function JobDetails() {
       toast({ title: "Regenerating", description: "A new version is being generated." });
     } catch (e) {
       toast({ variant: "destructive", title: "Error", description: "Could not regenerate." });
+    }
+  };
+
+  const handleRestorePreview = async (photoId: number, previewPath: string) => {
+    try {
+      await restorePreview.mutateAsync({ id: photoId, data: { previewPath } });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Version restored", description: "This version is now the current preview." });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error", description: "Could not restore this version." });
     }
   };
 
@@ -606,35 +618,50 @@ export function JobDetails() {
                       .map((path, i) => ({ path, version: i + 1 }))
                       .reverse()
                       .map(({ path, version }) => (
-                        <button
+                        <div
                           key={`${photo.id}-prev-${version}`}
-                          type="button"
-                          onClick={() =>
-                            setZoomedPhoto({
-                              beforeUrl: getImageUrl(photo.originalPath),
-                              afterUrl: getImageUrl(path),
-                              name: `${photo.originalName} — v${version}`,
-                              isFinal: false,
-                              view: "after",
-                            })
-                          }
-                          className="group relative shrink-0 w-28 h-20 rounded-lg overflow-hidden border border-border hover:border-primary/60 hover:shadow-md transition-all"
-                          title={`Version ${version}`}
-                          data-testid={`prev-version-${photo.id}-${version}`}
+                          className="shrink-0 flex flex-col gap-1.5"
                         >
-                          <img
-                            src={getImageUrl(path)}
-                            alt={`Version ${version}`}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
-                          <span className="absolute bottom-1 left-1 bg-background/85 backdrop-blur px-1.5 py-0.5 rounded text-[10px] font-mono font-medium">
-                            v{version}
-                          </span>
-                          <span className="absolute inset-0 flex items-center justify-center bg-background/0 group-hover:bg-background/40 transition-colors">
-                            <Maximize2 className="w-4 h-4 text-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </span>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setZoomedPhoto({
+                                beforeUrl: getImageUrl(photo.originalPath),
+                                afterUrl: getImageUrl(path),
+                                name: `${photo.originalName} — v${version}`,
+                                isFinal: false,
+                                view: "after",
+                              })
+                            }
+                            className="group relative w-32 h-24 rounded-lg overflow-hidden border border-border hover:border-primary/60 hover:shadow-md transition-all"
+                            title={`Version ${version}`}
+                            data-testid={`prev-version-${photo.id}-${version}`}
+                          >
+                            <img
+                              src={getImageUrl(path)}
+                              alt={`Version ${version}`}
+                              className="w-full h-full object-cover"
+                              loading="lazy"
+                            />
+                            <span className="absolute bottom-1 left-1 bg-background/85 backdrop-blur px-1.5 py-0.5 rounded text-[10px] font-mono font-medium">
+                              v{version}
+                            </span>
+                            <span className="absolute inset-0 flex items-center justify-center bg-background/0 group-hover:bg-background/40 transition-colors">
+                              <Maximize2 className="w-4 h-4 text-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRestorePreview(photo.id, path)}
+                            disabled={!canMutatePhotos || restorePreview.isPending}
+                            className="inline-flex items-center justify-center gap-1 w-32 text-[11px] font-medium px-2 py-1 rounded-md border border-primary/30 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Make this version the current preview"
+                            data-testid={`btn-restore-${photo.id}-${version}`}
+                          >
+                            <Undo2 className="w-3 h-3" />
+                            Use this one
+                          </button>
+                        </div>
                       ))}
                   </div>
                 </div>

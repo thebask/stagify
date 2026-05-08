@@ -29,6 +29,7 @@ import type {
   Job,
   JobWithPhotos,
   Photo,
+  RestorePreviewBody,
   UpdatePhotoBody,
   UploadUrlRequest,
   UploadUrlResponse,
@@ -1606,4 +1607,91 @@ export const useRegeneratePhotoPreview = <
   TContext
 > => {
   return useMutation(getRegeneratePhotoPreviewMutationOptions(options));
+};
+
+/**
+ * @summary Promote a previous preview version back to be the current preview
+ */
+export const getRestorePhotoPreviewUrl = (id: number) => {
+  return `/api/photos/${id}/restore-preview`;
+};
+
+export const restorePhotoPreview = async (
+  id: number,
+  restorePreviewBody: RestorePreviewBody,
+  options?: RequestInit,
+): Promise<Photo> => {
+  return customFetch<Photo>(getRestorePhotoPreviewUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(restorePreviewBody),
+  });
+};
+
+export const getRestorePhotoPreviewMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restorePhotoPreview>>,
+    TError,
+    { id: number; data: BodyType<RestorePreviewBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof restorePhotoPreview>>,
+  TError,
+  { id: number; data: BodyType<RestorePreviewBody> },
+  TContext
+> => {
+  const mutationKey = ["restorePhotoPreview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof restorePhotoPreview>>,
+    { id: number; data: BodyType<RestorePreviewBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return restorePhotoPreview(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RestorePhotoPreviewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof restorePhotoPreview>>
+>;
+export type RestorePhotoPreviewMutationBody = BodyType<RestorePreviewBody>;
+export type RestorePhotoPreviewMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Promote a previous preview version back to be the current preview
+ */
+export const useRestorePhotoPreview = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restorePhotoPreview>>,
+    TError,
+    { id: number; data: BodyType<RestorePreviewBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof restorePhotoPreview>>,
+  TError,
+  { id: number; data: BodyType<RestorePreviewBody> },
+  TContext
+> => {
+  return useMutation(getRestorePhotoPreviewMutationOptions(options));
 };

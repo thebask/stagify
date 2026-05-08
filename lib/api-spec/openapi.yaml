@@ -411,6 +411,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Photo"
+  /photos/{id}/restore-preview:
+    post:
+      operationId: restorePhotoPreview
+      tags: [jobs]
+      summary: Promote a previous preview version back to be the current preview
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestorePreviewBody"
+      responses:
+        "200":
+          description: Updated photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
 
 components:
   schemas:
@@ -576,6 +600,14 @@ components:
       properties:
         approved:
           type: boolean
+    RestorePreviewBody:
+      type: object
+      required: [previewPath]
+      properties:
+        previewPath:
+          type: string
+          minLength: 1
+          description: One of the entries currently in the photo's previousPreviews array
     CreditsBalance:
       type: object
       required: [credits, signupBonusGranted]

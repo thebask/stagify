@@ -90,6 +90,14 @@ export interface ApprovePhotoBody {
   approved: boolean;
 }
 
+export interface RestorePreviewBody {
+  /**
+   * One of the entries currently in the photo's previousPreviews array
+   * @minLength 1
+   */
+  previewPath: string;
+}
+
 export interface CreditsBalance {
   credits: number;
   signupBonusGranted: boolean;

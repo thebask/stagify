@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, inArray } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
-import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody } from "@workspace/api-zod";
+import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
 import { chargeCredit, refundCredit, InsufficientCreditsError } from "../lib/credits";
@@ -542,6 +542,53 @@ router.post(
       .from(photos)
       .where(eq(photos.id, id))
       .limit(1);
+    res.json(updated);
+  },
+);
+
+router.post(
+  "/photos/:id/restore-preview",
+  async (req: Request, res: Response) => {
+    const id = parseId(req.params.id);
+    if (id === null) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const parsed = RestorePhotoPreviewBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid body" });
+      return;
+    }
+    const owned = await loadOwnedPhoto(id, req.userId!);
+    if (!owned) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const { photo: p, job } = owned;
+    if (job.status === "analyzing" || job.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
+      return;
+    }
+    const history = Array.isArray(p.previousPreviews) ? p.previousPreviews : [];
+    const target = parsed.data.previewPath;
+    if (!history.includes(target)) {
+      res.status(400).json({ error: "previewPath is not in this photo's history" });
+      return;
+    }
+    const remaining = history.filter((x) => x !== target);
+    const nextHistory = p.previewPath
+      ? [...remaining, p.previewPath].slice(-10)
+      : remaining;
+    const [updated] = await db
+      .update(photos)
+      .set({
+        previewPath: target,
+        previousPreviews: nextHistory,
+        approved: 0,
+        updatedAt: new Date(),
+      })
+      .where(eq(photos.id, id))
+      .returning();
     res.json(updated);
   },
 );
