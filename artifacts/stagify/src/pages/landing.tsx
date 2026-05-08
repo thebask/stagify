@@ -82,7 +82,7 @@ function Hero() {
             href="/sign-up"
             className="inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground px-8 py-3 rounded-md text-base font-medium hover:bg-primary/90"
           >
-            Try free (3 photos)
+            Try free (5 photos)
             <ArrowRight className="w-4 h-4" />
           </Link>
           <a
@@ -246,7 +246,7 @@ function Pricing() {
           ))}
         </div>
         <p className="text-xs text-center text-muted-foreground mt-8">
-          Every new account gets 3 free photos to try it out.
+          Every new account gets 5 free photos to try it out.
         </p>
       </div>
     </section>
@@ -339,7 +339,7 @@ function CTA() {
           Start today, sell sooner.
         </h2>
         <p className="opacity-80 max-w-xl mx-auto mb-8">
-          Sign up and get 3 free photos. No credit card. No subscription.
+          Sign up and get 5 free photos. No credit card. No subscription.
         </p>
         <Link
           href="/sign-up"

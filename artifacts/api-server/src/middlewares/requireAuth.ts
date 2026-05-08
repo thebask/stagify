@@ -3,7 +3,7 @@ import { getAuth, clerkClient } from "@clerk/express";
 import { eq } from "drizzle-orm";
 import { db, users, creditTransactions } from "@workspace/db";
 
-const SIGNUP_BONUS_CREDITS = 3;
+const SIGNUP_BONUS_CREDITS = 5;
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace

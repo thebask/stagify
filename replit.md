@@ -57,7 +57,7 @@ with a "Virtually staged photo" disclosure watermark.
 - Credits are charged up-front per photo at preview generation; refunded
   per-photo on failure or cancel. Regeneration costs 1 credit. Final renders
   are included.
-- New users get 3 free signup credits, granted lazily on first authenticated
+- New users get 5 free signup credits, granted lazily on first authenticated
   API call (`signupBonusGranted` flag).
 
 ## Product
