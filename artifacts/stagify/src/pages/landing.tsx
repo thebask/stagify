@@ -68,7 +68,7 @@ function Hero() {
           AI Home Staging — instant, editorial
         </div>
         <h1 className="font-serif text-5xl md:text-7xl leading-tight tracking-tight max-w-4xl mx-auto mb-6">
-          Turn empty rooms into magazine-worthy listings,
+          Turn messy rooms into magazine-worthy listings,
           <span className="italic text-primary"> in 60 seconds.</span>
         </h1>
         <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10">
