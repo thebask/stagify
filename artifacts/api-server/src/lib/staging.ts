@@ -341,22 +341,39 @@ export async function runPreviewPipeline(
   }
 }
 
+// HD final is generated FROM the approved preview (not from the original empty
+// room). We pass a strict "preserve composition" prompt so the model only
+// upgrades detail/quality without re-staging the room — otherwise the user
+// would get a different result than the one they approved.
+const HD_PRESERVE_PROMPT = [
+  "Re-render this exact image at high quality and high detail.",
+  "Preserve every element exactly as shown: composition, framing, perspective,",
+  "camera angle, all furniture and decor (same pieces, same colors, same",
+  "positions), lighting, shadows, color palette, materials and textures, wall",
+  "and floor finishes, windows, and the view outside. Do not add, remove,",
+  "move, replace, or restyle anything. Only enhance sharpness, micro-detail,",
+  "texture fidelity and overall image quality. The output must look like a",
+  "higher-resolution version of the input, not a new staging.",
+].join(" ");
+
 export async function runFinalPipeline(
   storage: ObjectStorageService,
-  originalObjectPath: string,
-  prompt: string,
+  approvedPreviewObjectPath: string,
 ): Promise<{ finalObjectPath: string }> {
   const id = randomUUID().slice(0, 8);
-  logger.info({ id, originalObjectPath }, "Final pipeline starting");
+  logger.info(
+    { id, approvedPreviewObjectPath },
+    "Final pipeline starting (from approved preview)",
+  );
   const { filePath, cleanup, contentType } = await downloadObjectToTemp(
     storage,
-    originalObjectPath,
+    approvedPreviewObjectPath,
   );
   try {
     const rawBuffer = await editImageBuffer(
       filePath,
       contentType,
-      prompt,
+      HD_PRESERVE_PROMPT,
       "1536x1024",
       "high",
     );

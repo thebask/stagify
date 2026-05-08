@@ -311,7 +311,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
 
 async function processPhotoFinal(photoId: number) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
-  if (!p || !p.prompt) return;
+  if (!p || !p.previewPath) return;
   if (await isJobCancelled(p.jobId, "finalizing")) return;
   await db
     .update(photos)
@@ -320,8 +320,7 @@ async function processPhotoFinal(photoId: number) {
   try {
     const { finalObjectPath } = await runFinalPipeline(
       storage,
-      p.originalPath,
-      p.prompt,
+      p.previewPath,
     );
     if (await isJobCancelled(p.jobId, "finalizing")) return;
     await db
@@ -564,7 +563,7 @@ router.post(
       res.status(409).json({ error: "Job is currently processing" });
       return;
     }
-    if (p.approved !== 1 || !p.prompt) {
+    if (p.approved !== 1 || !p.previewPath) {
       res
         .status(400)
         .json({ error: "Photo must be approved before generating the final" });
