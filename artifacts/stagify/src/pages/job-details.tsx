@@ -464,6 +464,8 @@ export function JobDetails() {
           const afterPath = photo.finalPath ?? photo.previewPath;
           const downloadablePath = photo.finalPath ?? (photo.approved === 1 ? photo.previewPath : null);
           const isFinal = !!photo.finalPath;
+          const photoBusy = photo.status === "analyzing" || photo.status === "finalizing";
+          const canEditPhoto = !photoBusy;
           return (
             <div
               key={photo.id}
@@ -490,7 +492,7 @@ export function JobDetails() {
                     <span className="text-xs text-destructive bg-destructive/10 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><AlertCircle className="w-3 h-3 mr-1"/>Error</span>
                   )}
                 </div>
-                {canMutatePhotos && photo.status !== "analyzing" && photo.status !== "finalizing" && (
+                {canEditPhoto && (
                   <button
                     type="button"
                     onClick={() => handleDeletePhoto(photo.id)}
@@ -582,7 +584,7 @@ export function JobDetails() {
                   photoId={photo.id}
                   jobId={jobId}
                   initialNotes={photo.userNotes}
-                  disabled={!canMutatePhotos || photo.status === "analyzing" || photo.status === "finalizing"}
+                  disabled={photoBusy}
                 />
               </div>
 
@@ -642,7 +644,7 @@ export function JobDetails() {
                           <button
                             type="button"
                             onClick={() => handleRestorePreview(photo.id, path)}
-                            disabled={!canMutatePhotos || restorePreview.isPending}
+                            disabled={photoBusy || restorePreview.isPending}
                             className="inline-flex items-center justify-center gap-1 w-32 text-[11px] font-medium px-2 py-1 rounded-md border border-primary/30 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Make this version the current preview"
                             data-testid={`btn-restore-${photo.id}-${version}`}
@@ -658,7 +660,7 @@ export function JobDetails() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t bg-muted/10">
                 <div className="flex flex-wrap gap-2">
-                  {hasComparison && photo.status !== 'finalizing' && canMutatePhotos && (
+                  {hasComparison && canEditPhoto && (
                     <>
                       <Button
                         variant={photo.approved === 1 ? "default" : "outline"}
@@ -697,7 +699,7 @@ export function JobDetails() {
                       )}
                     </>
                   )}
-                  {photo.status === "error" && canMutatePhotos && (
+                  {photo.status === "error" && canEditPhoto && (
                     <Button
                       variant="outline"
                       size="sm"

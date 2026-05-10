@@ -481,6 +481,10 @@ router.post(
       return;
     }
     const { photo: p } = owned;
+    if (p.status === "analyzing" || p.status === "finalizing") {
+      res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
 
     try {
       await chargeCredit(userId, `regenerate:${id}`);
@@ -558,9 +562,9 @@ router.post(
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const { photo: p, job } = owned;
-    if (job.status === "analyzing" || job.status === "finalizing") {
-      res.status(409).json({ error: "Job is currently processing" });
+    const { photo: p } = owned;
+    if (p.status === "analyzing" || p.status === "finalizing") {
+      res.status(409).json({ error: "Photo is already being generated" });
       return;
     }
     if (p.approved !== 1 || !p.previewPath) {
