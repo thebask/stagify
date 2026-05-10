@@ -215,23 +215,45 @@ async function downloadObjectToTemp(
 }
 
 // gpt-image-1 only supports a fixed set of sizes (1024x1024, 1536x1024, 1024x1536).
-// Stagify's UI is always 16:9 so we center-crop the generated image to a true
-// 16:9 aspect ratio before uploading.
-async function cropTo16x9(buffer: Buffer): Promise<Buffer> {
+// We pick the output size to match the source orientation so portrait phone
+// shots stay portrait and landscape shots stay landscape, then center-crop the
+// generated image to a clean 16:9 / 9:16 / 1:1 aspect ratio.
+type GenSize = "1024x1024" | "1536x1024" | "1024x1536";
+
+async function pickSizeForSource(
+  filePath: string,
+): Promise<{ size: GenSize; targetRatio: number }> {
+  // Use auto-orientation so EXIF rotation (common on phone photos) is honored.
+  const meta = await sharp(filePath).rotate().metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  if (!w || !h) return { size: "1536x1024", targetRatio: 16 / 9 };
+  const ratio = w / h;
+  // Treat near-square as square; otherwise pick portrait or landscape.
+  if (ratio > 1.15) return { size: "1536x1024", targetRatio: 16 / 9 };
+  if (ratio < 1 / 1.15) return { size: "1024x1536", targetRatio: 9 / 16 };
+  return { size: "1024x1024", targetRatio: 1 };
+}
+
+async function cropToAspect(buffer: Buffer, targetRatio: number): Promise<Buffer> {
   const meta = await sharp(buffer).metadata();
   const w = meta.width ?? 0;
   const h = meta.height ?? 0;
   if (!w || !h) return buffer;
-  const targetH = Math.round((w * 9) / 16);
-  if (targetH >= h) {
-    // Image is taller than 16:9 ratio expects — crop width instead.
-    const targetW = Math.round((h * 16) / 9);
+  const currentRatio = w / h;
+  // Already at target — no work needed.
+  if (Math.abs(currentRatio - targetRatio) < 0.01) return buffer;
+  if (currentRatio > targetRatio) {
+    // Too wide — crop width.
+    const targetW = Math.round(h * targetRatio);
     const left = Math.floor((w - targetW) / 2);
     return sharp(buffer)
       .extract({ left, top: 0, width: targetW, height: h })
       .png()
       .toBuffer();
   }
+  // Too tall — crop height.
+  const targetH = Math.round(w / targetRatio);
   const top = Math.floor((h - targetH) / 2);
   return sharp(buffer)
     .extract({ left: 0, top, width: w, height: targetH })
@@ -333,14 +355,15 @@ export async function runPreviewPipeline(
     const dataUrl = await fileToDataUrl(filePath, contentType);
     const vision = await analyzePhoto(dataUrl);
     const prompt = buildPrompt(vision, userNotes);
+    const { size, targetRatio } = await pickSizeForSource(filePath);
     const rawBuffer = await editImageBuffer(
       filePath,
       contentType,
       prompt,
-      "1536x1024",
+      size,
       "low",
     );
-    const buffer = await cropTo16x9(rawBuffer);
+    const buffer = await cropToAspect(rawBuffer, targetRatio);
     const previewObjectPath = await uploadBufferToStorage(storage, buffer);
     logger.info({ id, previewObjectPath }, "Preview pipeline done");
     return { vision, prompt, previewObjectPath };
@@ -378,14 +401,15 @@ export async function runFinalPipeline(
     approvedPreviewObjectPath,
   );
   try {
+    const { size, targetRatio } = await pickSizeForSource(filePath);
     const rawBuffer = await editImageBuffer(
       filePath,
       contentType,
       HD_PRESERVE_PROMPT,
-      "1536x1024",
+      size,
       "high",
     );
-    const buffer = await cropTo16x9(rawBuffer);
+    const buffer = await cropToAspect(rawBuffer, targetRatio);
     const finalObjectPath = await uploadBufferToStorage(storage, buffer);
     logger.info({ id, finalObjectPath }, "Final pipeline done");
     return { finalObjectPath };

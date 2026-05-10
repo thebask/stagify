@@ -519,7 +519,7 @@ export function JobDetails() {
                       <img
                         src={getImageUrl(photo.originalPath)}
                         alt="Before"
-                        className="absolute inset-0 w-full h-full object-cover"
+                        className="absolute inset-0 w-full h-full object-contain"
                       />
                       <div className="absolute inset-0 bg-black/0 group-hover/zoom:bg-black/20 transition-colors flex items-center justify-center">
                         <div className="bg-white/90 text-foreground rounded-full p-2.5 opacity-0 group-hover/zoom:opacity-100 transition-opacity shadow-lg">
@@ -540,7 +540,7 @@ export function JobDetails() {
                       <img
                         src={getImageUrl(afterPath ?? null)}
                         alt="After"
-                        className="absolute inset-0 w-full h-full object-cover"
+                        className="absolute inset-0 w-full h-full object-contain"
                       />
                       <div className="absolute inset-0 bg-black/0 group-hover/zoom:bg-black/20 transition-colors flex items-center justify-center">
                         <div className="bg-white/90 text-foreground rounded-full p-2.5 opacity-0 group-hover/zoom:opacity-100 transition-opacity shadow-lg">
@@ -561,7 +561,7 @@ export function JobDetails() {
                   <img
                     src={getImageUrl(photo.originalPath)}
                     alt="Original"
-                    className="absolute inset-0 w-full h-full object-cover"
+                    className="absolute inset-0 w-full h-full object-contain"
                   />
                   {photo.status === 'analyzing' && (
                     <div className="absolute inset-0 bg-background/60 backdrop-blur-sm flex flex-col items-center justify-center">
