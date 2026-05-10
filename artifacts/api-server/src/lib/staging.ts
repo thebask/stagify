@@ -35,6 +35,7 @@ export interface VisionAnalysis {
   wallsAndFloor: string;
   lightingConditions: string;
   perspectiveIssues: string;
+  isOutdoor: boolean;
   tiltDirection: "clockwise" | "counterclockwise" | "none";
   tiltSeverity: "none" | "slight" | "moderate" | "strong";
   verticalReferenceLines: string[];
@@ -105,6 +106,7 @@ export async function analyzePhoto(
   "wallsAndFloor": "describe current wall colors/finish and floor material; note if a feature wall should be neutralized",
   "lightingConditions": "current lighting (harsh flash, dim, mixed, daylight) and what to correct",
   "perspectiveIssues": "any tilted verticals, lens distortion, or framing issues to correct",
+  "isOutdoor": "true if the scene is outdoors (terrace, balcony, garden, pool area, exterior of the building, patio, rooftop) or shows a substantial amount of exterior elements (sky, vegetation, sea, pool); false for fully indoor rooms",
   "tiltDirection": "look at the architectural verticals in the photo (building corners, window frames, door jambs, columns, lampposts). If the TOPS of those vertical lines lean to the RIGHT relative to the bottoms, output 'clockwise' (the camera was rotated CCW, so the scene appears tilted CW and needs to be rotated CCW to fix). If the tops lean to the LEFT, output 'counterclockwise'. If verticals are already perfectly vertical, output 'none'.",
   "tiltSeverity": "estimate how much the image is tilted: 'none' (perfectly straight), 'slight' (1-2 degrees, barely noticeable), 'moderate' (3-6 degrees, clearly visible), 'strong' (7+ degrees, obvious tilt)",
   "verticalReferenceLines": ["list 2-5 specific elements visible in the photo that MUST appear as perfectly vertical lines in the output (e.g. 'left edge of the white apartment building', 'right side of the kitchen window frame', 'metal pole of the streetlight on the left'). Be concrete and visual — name what is in this exact photo."],
@@ -145,7 +147,9 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
     ? `Add tasteful staging props on top of existing surfaces only, restraint over abundance: ${v.recommendedStaging.join("; ")}. Each prop should look like a real, photographed object, naturally placed, with believable contact shadows. Do not crowd the surfaces; leave generous empty space. Props must NOT replace, cover, or restyle any built-in or kept-furniture element — they only sit on top.`
     : "";
 
-  const lightingLine = `Lighting: ${v.lightingConditions}. Use soft natural daylight with a clear direction, gentle shadows, balanced exposure, and warm but neutral color temperature. Avoid HDR, flat lighting, harsh flash, or oversaturation.`;
+  const lightingLine = v.isOutdoor
+    ? `Lighting and color (OUTDOOR scene): ${v.lightingConditions}. Render this as a bright, sunny, vibrant outdoor real-estate photograph. Use clear blue sky (deeper, more saturated blue, not washed out), lush vivid green vegetation (rich, saturated greens — grass, hedges, palms, trees), warm sunlit highlights, and crisp, clean light typical of a sunny day at the property. Color treatment should feel like a high-end Sotheby's / Christie's outdoor listing photo: punchy, alive, premium, with elevated saturation and contrast in the natural elements (sky, water, foliage), while keeping skin tones and architecture realistic. Avoid: dull, hazy, flat, washed-out, or overcast color treatment; gray skies; muted greens; desaturated look. Keep shadows clean and natural, not crushed.`
+    : `Lighting: ${v.lightingConditions}. Use soft natural daylight with a clear direction, gentle shadows, balanced exposure, and warm but neutral color temperature. Avoid HDR, flat lighting, harsh flash, or oversaturation.`;
 
   const tilt = v.tiltDirection ?? "none";
   const severity = v.tiltSeverity ?? "none";
