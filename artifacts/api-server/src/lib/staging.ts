@@ -35,6 +35,10 @@ export interface VisionAnalysis {
   wallsAndFloor: string;
   lightingConditions: string;
   perspectiveIssues: string;
+  tiltDirection: "clockwise" | "counterclockwise" | "none";
+  tiltSeverity: "none" | "slight" | "moderate" | "strong";
+  verticalReferenceLines: string[];
+  horizontalReferenceLines: string[];
   recommendedStaging: string[];
   targetAtmosphere: string;
 }
@@ -101,6 +105,10 @@ export async function analyzePhoto(
   "wallsAndFloor": "describe current wall colors/finish and floor material; note if a feature wall should be neutralized",
   "lightingConditions": "current lighting (harsh flash, dim, mixed, daylight) and what to correct",
   "perspectiveIssues": "any tilted verticals, lens distortion, or framing issues to correct",
+  "tiltDirection": "look at the architectural verticals in the photo (building corners, window frames, door jambs, columns, lampposts). If the TOPS of those vertical lines lean to the RIGHT relative to the bottoms, output 'clockwise' (the camera was rotated CCW, so the scene appears tilted CW and needs to be rotated CCW to fix). If the tops lean to the LEFT, output 'counterclockwise'. If verticals are already perfectly vertical, output 'none'.",
+  "tiltSeverity": "estimate how much the image is tilted: 'none' (perfectly straight), 'slight' (1-2 degrees, barely noticeable), 'moderate' (3-6 degrees, clearly visible), 'strong' (7+ degrees, obvious tilt)",
+  "verticalReferenceLines": ["list 2-5 specific elements visible in the photo that MUST appear as perfectly vertical lines in the output (e.g. 'left edge of the white apartment building', 'right side of the kitchen window frame', 'metal pole of the streetlight on the left'). Be concrete and visual — name what is in this exact photo."],
+  "horizontalReferenceLines": ["list 2-5 specific elements that MUST appear as perfectly horizontal lines in the output (e.g. 'top of the kitchen countertop', 'baseline of the balconies on the building', 'horizon where the sea meets the sky', 'top edge of the back of the sofa'). Concrete and visual."],
   "recommendedStaging": ["3-6 specific tasteful staging additions or restylings appropriate for this room (e.g., styled bedding, curated bookshelf with 5 books and a vase, framed art, indoor plant, neatly folded towels). Only suggest items that can be PLACED on existing surfaces or hung on existing walls — never anything that would require redesigning built-in furniture or moving fixed elements."],
   "targetAtmosphere": "1 sentence describing the final mood (e.g., 'warm Scandinavian editorial bedroom with soft daylight')"
 }
@@ -139,7 +147,33 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
 
   const lightingLine = `Lighting: ${v.lightingConditions}. Use soft natural daylight with a clear direction, gentle shadows, balanced exposure, and warm but neutral color temperature. Avoid HDR, flat lighting, harsh flash, or oversaturation.`;
 
-  const perspectiveLine = `Perspective and geometry (mandatory rectification — the source is a phone snapshot with tilted lines): ${v.perspectiveIssues}. Rectify the image so EVERY vertical edge in the scene (building corners, walls, window/door frames, columns, posts, furniture legs, railings) is perfectly vertical and parallel to the image sides, and EVERY horizontal architectural edge (roofline, balconies, baseboards, countertops, horizon, sea/ground line) is perfectly horizontal and parallel to the top/bottom of the image. No leaning buildings, no slanted horizon, no keystone convergence. Apply this as a tilt-shift / lens-correction pass — same scene, same content, just professionally leveled. This is REQUIRED and overrides any instinct to keep the original camera tilt.`;
+  const tilt = v.tiltDirection ?? "none";
+  const severity = v.tiltSeverity ?? "none";
+  const verticals = (v.verticalReferenceLines ?? []).filter(Boolean);
+  const horizontals = (v.horizontalReferenceLines ?? []).filter(Boolean);
+
+  const tiltDiagnosis =
+    tilt === "none" || severity === "none"
+      ? "The source appears roughly level, but still verify and enforce that all verticals are perfectly vertical and all horizontals perfectly horizontal in the output."
+      : `DIAGNOSED TILT: the source image is tilted ${severity}ly in the ${tilt} direction (i.e. the architectural verticals lean ${tilt === "clockwise" ? "to the RIGHT at the top" : "to the LEFT at the top"}). You MUST counter-rotate the entire scene by the equivalent amount in the OPPOSITE direction (${tilt === "clockwise" ? "counterclockwise" : "clockwise"}) so that all verticals become perfectly vertical. This is a mandatory correction, not optional.`;
+
+  const verticalsLine = verticals.length
+    ? `These specific elements in this exact photo MUST appear as perfectly vertical lines in the output (parallel to the left and right edges of the image, zero tilt): ${verticals.map((s) => `"${s}"`).join("; ")}. If any of these is leaning even slightly in your output, the result is wrong and must be redone.`
+    : "";
+
+  const horizontalsLine = horizontals.length
+    ? `These specific elements MUST appear as perfectly horizontal lines in the output (parallel to the top and bottom edges of the image, zero slant): ${horizontals.map((s) => `"${s}"`).join("; ")}. If any of these is slanted in your output, the result is wrong and must be redone.`
+    : "";
+
+  const perspectiveLine = [
+    `PERSPECTIVE AND GEOMETRY RECTIFICATION (highest priority — apply this BEFORE anything else):`,
+    tiltDiagnosis,
+    verticalsLine,
+    horizontalsLine,
+    `General rule: rectify the image as a professional architectural photographer would in post (tilt-shift / lens-correction style). Every vertical edge in the scene (building corners, walls, window/door frames, columns, posts, furniture legs, railings) must be perfectly vertical. Every horizontal architectural edge (rooflines, balconies, baseboards, countertops, horizon, sea/ground line) must be perfectly horizontal. No leaning buildings. No slanted horizon. No keystone convergence. Same scene, same content, same composition — just professionally leveled. "Preserve architecture exactly" refers to SHAPE, MATERIALS, COUNT and POSITION of architectural elements; it does NOT mean preserve the tilted camera angle of the source. Original notes from analysis: ${v.perspectiveIssues}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const finalLine = `Create the following atmosphere: ${v.targetAtmosphere}. The final image must look like a real photograph from an architecture and lifestyle magazine: photorealistic, natural colors, clean composition, soft daylight, premium editorial finish, with subtle real-world imperfections in the materials. Absolutely avoid: AI rendering artifacts, plastic surfaces, melted geometry, distorted text on books or art, extra fingers or limbs, duplicated objects, doubled architecture, redesigned furniture, swapped chairs/desks/shelves, invented or relocated outlets/switches/handles, altered window or door designs.
 
@@ -152,6 +186,7 @@ Final consistency check before producing the image: every wall opening, every pi
 
   return [
     FIXED_PREAMBLE,
+    perspectiveLine,
     transformLine,
     hardwareLine,
     peopleLine,
@@ -159,7 +194,6 @@ Final consistency check before producing the image: every wall opening, every pi
     clutterLine,
     stagingLine,
     lightingLine,
-    perspectiveLine,
     finalLine,
     userNotesLine,
   ]
