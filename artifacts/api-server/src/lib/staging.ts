@@ -61,7 +61,15 @@ Apply professional photographic realism:
 - avoid flat lighting, fake HDR, excessive contrast, or overly dramatic artificial effects;
 - preserve realistic exposure, natural color balance, and believable highlights;
 - use realistic materials with subtle micro-imperfections (grain, slight wear, gentle reflections), never plastic, glossy or CGI-perfect surfaces;
-- shoot at the equivalent of a 24mm full-frame architectural lens, with corrected verticals, no fisheye distortion, no extreme wide-angle stretching.`;
+- shoot at the equivalent of a 24mm full-frame architectural lens, with corrected verticals, no fisheye distortion, no extreme wide-angle stretching.
+
+CRITICAL — PERSPECTIVE AND GEOMETRY CORRECTION (mandatory, overrides any "preserve as-is" intuition):
+The source is a phone snapshot and almost always has tilted verticals, a leaning horizon, keystone distortion (buildings/walls leaning inward or outward), and a non-level framing. You MUST output a professionally rectified image:
+- ALL vertical edges (building corners, walls, window frames, door frames, columns, lampposts, furniture legs, balcony railings) must be perfectly vertical (parallel to the image's left/right edges). No leaning, no convergence, no tilt.
+- The horizon line and any horizontal architectural edges (rooflines, balcony floors, cabinet tops, baseboards, countertops, the sea/ground horizon) must be perfectly horizontal (parallel to the image's top/bottom edges). No slanting.
+- Apply digital perspective rectification as a real architectural photographer would in post (tilt-shift / lens-correction style). Straighten verticals first, then level horizontals.
+- "Preserve architecture exactly" means preserve the SHAPE, MATERIALS, COUNT and POSITION of architectural elements — it does NOT mean preserve a tilted camera angle. Re-frame the geometry so the building stands straight and level.
+- Do not introduce new distortion, do not crop out important content, do not warp objects unnaturally — just present the same scene as if shot with a level, rectified architectural lens.`;
 
 export async function analyzePhoto(
   imageDataUrl: string,
@@ -131,7 +139,7 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
 
   const lightingLine = `Lighting: ${v.lightingConditions}. Use soft natural daylight with a clear direction, gentle shadows, balanced exposure, and warm but neutral color temperature. Avoid HDR, flat lighting, harsh flash, or oversaturation.`;
 
-  const perspectiveLine = `Perspective: ${v.perspectiveIssues}. Correct and straighten all vertical and horizontal lines so the image feels professionally photographed with an architectural lens.`;
+  const perspectiveLine = `Perspective and geometry (mandatory rectification — the source is a phone snapshot with tilted lines): ${v.perspectiveIssues}. Rectify the image so EVERY vertical edge in the scene (building corners, walls, window/door frames, columns, posts, furniture legs, railings) is perfectly vertical and parallel to the image sides, and EVERY horizontal architectural edge (roofline, balconies, baseboards, countertops, horizon, sea/ground line) is perfectly horizontal and parallel to the top/bottom of the image. No leaning buildings, no slanted horizon, no keystone convergence. Apply this as a tilt-shift / lens-correction pass — same scene, same content, just professionally leveled. This is REQUIRED and overrides any instinct to keep the original camera tilt.`;
 
   const finalLine = `Create the following atmosphere: ${v.targetAtmosphere}. The final image must look like a real photograph from an architecture and lifestyle magazine: photorealistic, natural colors, clean composition, soft daylight, premium editorial finish, with subtle real-world imperfections in the materials. Absolutely avoid: AI rendering artifacts, plastic surfaces, melted geometry, distorted text on books or art, extra fingers or limbs, duplicated objects, doubled architecture, redesigned furniture, swapped chairs/desks/shelves, invented or relocated outlets/switches/handles, altered window or door designs.
 
