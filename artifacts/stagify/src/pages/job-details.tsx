@@ -4,6 +4,7 @@ import { useRoute } from "wouter";
 import {
   useGetJob,
   useGenerateJobPreviews,
+  useGeneratePhotoPreview,
   useGeneratePhotoFinal,
   useApprovePhoto,
   useRegeneratePhotoPreview,
@@ -166,6 +167,7 @@ export function JobDetails() {
   });
 
   const generatePreviews = useGenerateJobPreviews();
+  const generatePhotoPreview = useGeneratePhotoPreview();
   const generatePhotoFinal = useGeneratePhotoFinal();
   const approvePhoto = useApprovePhoto();
   const regeneratePreview = useRegeneratePhotoPreview();
@@ -198,6 +200,21 @@ export function JobDetails() {
       toast({ title: "Analysis started", description: "Our AI is processing your photos." });
     } catch (e) {
       toast({ variant: "destructive", title: "Error", description: "Could not start generation." });
+    }
+  };
+
+  const handleGeneratePhotoPreview = async (photoId: number) => {
+    try {
+      await generatePhotoPreview.mutateAsync({ id: photoId });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Analysis started", description: "Our AI is staging this photo." });
+    } catch (e) {
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      if (status === 402) {
+        toast({ variant: "destructive", title: "Out of credits", description: "Buy more credits to continue." });
+      } else {
+        toast({ variant: "destructive", title: "Error", description: "Could not start generation." });
+      }
     }
   };
 
@@ -574,6 +591,20 @@ export function JobDetails() {
                       <AlertCircle className="w-10 h-10 text-destructive mb-2" />
                       <span className="text-sm font-medium text-destructive mb-1">Staging failed</span>
                       <span className="text-xs text-destructive/80 max-w-md">{photo.errorMessage}</span>
+                    </div>
+                  )}
+                  {(photo.status === 'uploaded' || photo.status === 'error') && (
+                    <div className="absolute bottom-3 right-3">
+                      <Button
+                        size="sm"
+                        onClick={() => handleGeneratePhotoPreview(photo.id)}
+                        disabled={generatePhotoPreview.isPending}
+                        className="shadow-lg"
+                        data-testid={`btn-generate-photo-preview-${photo.id}`}
+                      >
+                        <Wand2 className="w-4 h-4 mr-2" />
+                        {photo.status === 'error' ? 'Try again' : 'Analyze and make it better'}
+                      </Button>
                     </div>
                   )}
                 </div>

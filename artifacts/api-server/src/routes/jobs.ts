@@ -622,6 +622,86 @@ router.post(
 );
 
 router.post(
+  "/photos/:id/generate-preview",
+  async (req: Request, res: Response) => {
+    const id = parseId(req.params.id);
+    if (id === null) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const userId = req.userId!;
+    const owned = await loadOwnedPhoto(id, userId);
+    if (!owned) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const { photo: p } = owned;
+    if (p.status === "analyzing" || p.status === "finalizing") {
+      res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
+    if (p.status !== "uploaded" && p.status !== "error") {
+      res.status(400).json({ error: "Photo already has a preview" });
+      return;
+    }
+
+    try {
+      await chargeCredit(userId, `preview:${id}`);
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        res.status(402).json({ error: "Insufficient credits" });
+        return;
+      }
+      throw err;
+    }
+
+    await db
+      .update(jobs)
+      .set({ status: "analyzing", updatedAt: new Date() })
+      .where(eq(jobs.id, p.jobId));
+    await db
+      .update(photos)
+      .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
+      .where(eq(photos.id, id));
+
+    void (async () => {
+      try {
+        await processPhotoPreview(id, userId);
+      } catch (err) {
+        req.log.error({ err }, "Per-photo preview failed");
+      } finally {
+        const refreshed = await db
+          .select()
+          .from(photos)
+          .where(eq(photos.jobId, p.jobId));
+        const stillProcessing = refreshed.some(
+          (ph) => ph.status === "analyzing" || ph.status === "finalizing",
+        );
+        if (!stillProcessing) {
+          const anyReady = refreshed.some(
+            (ph) => ph.status === "preview_ready" || ph.status === "final_ready",
+          );
+          await db
+            .update(jobs)
+            .set({
+              status: anyReady ? "previews_ready" : "error",
+              updatedAt: new Date(),
+            })
+            .where(eq(jobs.id, p.jobId));
+        }
+      }
+    })();
+
+    const [updated] = await db
+      .select()
+      .from(photos)
+      .where(eq(photos.id, id))
+      .limit(1);
+    res.json(updated);
+  },
+);
+
+router.post(
   "/photos/:id/restore-preview",
   async (req: Request, res: Response) => {
     const id = parseId(req.params.id);

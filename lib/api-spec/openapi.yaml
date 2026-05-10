@@ -369,6 +369,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /photos/{id}/generate-preview:
+    post:
+      operationId: generatePhotoPreview
+      tags: [jobs]
+      summary: Run vision analysis + low-quality preview generation for a single photo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Photo updated, processing started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
+        "402":
+          description: Insufficient credits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Photo is already being generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /photos/{id}/approve:
     post:
       operationId: approvePhoto

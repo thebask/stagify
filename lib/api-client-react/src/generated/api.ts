@@ -1439,6 +1439,90 @@ export const useUpdatePhoto = <
 };
 
 /**
+ * @summary Run vision analysis + low-quality preview generation for a single photo
+ */
+export const getGeneratePhotoPreviewUrl = (id: number) => {
+  return `/api/photos/${id}/generate-preview`;
+};
+
+export const generatePhotoPreview = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Photo> => {
+  return customFetch<Photo>(getGeneratePhotoPreviewUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getGeneratePhotoPreviewMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generatePhotoPreview>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generatePhotoPreview>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["generatePhotoPreview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generatePhotoPreview>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return generatePhotoPreview(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GeneratePhotoPreviewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generatePhotoPreview>>
+>;
+
+export type GeneratePhotoPreviewMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Run vision analysis + low-quality preview generation for a single photo
+ */
+export const useGeneratePhotoPreview = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generatePhotoPreview>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generatePhotoPreview>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getGeneratePhotoPreviewMutationOptions(options));
+};
+
+/**
  * @summary Toggle approval for a photo preview
  */
 export const getApprovePhotoUrl = (id: number) => {
