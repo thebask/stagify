@@ -101,6 +101,7 @@ export interface RestorePreviewBody {
 export interface CreditsBalance {
   credits: number;
   signupBonusGranted: boolean;
+  isAdmin: boolean;
 }
 
 export interface CreditPack {
@@ -130,6 +131,57 @@ export interface CreditTransaction {
 
 export interface RetryResult {
   retried: number[];
+}
+
+export interface AdminOverview {
+  totalUsers: number;
+  newUsers7d: number;
+  newUsers30d: number;
+  activeUsers7d: number;
+  activeUsers30d: number;
+  totalJobs: number;
+  totalPhotos: number;
+  previewsGenerated: number;
+  finalsGenerated: number;
+  creditsInCirculation: number;
+  revenueCentsAllTime: number;
+  revenueCents30d: number;
+  revenueCents7d: number;
+}
+
+export interface AdminUserRow {
+  id: string;
+  email?: string | null;
+  credits: number;
+  signupBonusGranted: boolean;
+  createdAt: string;
+  jobsCount: number;
+  photosCount: number;
+  finalsCount: number;
+  creditsPurchased: number;
+  revenueCents: number;
+  lastActivityAt?: string | null;
+  engagementScore: number;
+}
+
+export interface AdminUsageDay {
+  date: string;
+  signups: number;
+  jobsCreated: number;
+  previews: number;
+  finals: number;
+  revenueCents: number;
+}
+
+export interface AdminPaymentRow {
+  id: number;
+  userId: string;
+  email?: string | null;
+  packId?: string | null;
+  credits: number;
+  priceCents: number;
+  stripeSessionId?: string | null;
+  createdAt: string;
 }
 
 export type ListCreditTransactionsParams = {

@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Show, useUser, useClerk } from "@clerk/react";
-import { Sparkles, LogOut, User as UserIcon, Settings } from "lucide-react";
+import { Sparkles, LogOut, User as UserIcon, Settings, Shield } from "lucide-react";
 import { useGetMyCredits } from "@workspace/api-client-react";
 import { useState } from "react";
 import { BuyCreditsModal } from "./buy-credits-modal";
@@ -31,6 +31,7 @@ function CreditsBadge({ onBuy }: { onBuy: () => void }) {
 function UserMenu() {
   const { user } = useUser();
   const { signOut } = useClerk();
+  const { data: me } = useGetMyCredits();
   const [open, setOpen] = useState(false);
   const initial = (user?.firstName ?? user?.primaryEmailAddress?.emailAddress ?? "U")
     .charAt(0)
@@ -67,6 +68,16 @@ function UserMenu() {
             >
               <Settings className="w-4 h-4" /> Account & credits
             </Link>
+            {me?.isAdmin && (
+              <Link
+                href="/app/admin"
+                onClick={() => setOpen(false)}
+                className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
+                data-testid="link-admin"
+              >
+                <Shield className="w-4 h-4" /> Admin dashboard
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => signOut()}

@@ -4,7 +4,9 @@ import storageRouter from "./storage";
 import jobsRouter from "./jobs";
 import creditsRouter from "./credits";
 import accountRouter from "./account";
+import adminRouter from "./admin";
 import { requireAuth } from "../middlewares/requireAuth";
+import { requireAdmin } from "../middlewares/requireAdmin";
 import { generationRateLimit } from "../middlewares/rateLimit";
 
 // Patterns are matched against req.path inside the /api router, so they must
@@ -38,6 +40,7 @@ router.use(healthRouter);
 router.use(storageRouter);
 router.use(requireAuth, creditsRouter);
 router.use(requireAuth, accountRouter);
+router.use(requireAuth, requireAdmin, adminRouter);
 router.use(requireAuth, maybeRateLimit, jobsRouter);
 
 export default router;

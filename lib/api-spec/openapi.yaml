@@ -18,6 +18,8 @@ tags:
     description: Credit balance and Stripe checkout
   - name: account
     description: User account export and deletion (GDPR)
+  - name: admin
+    description: Internal admin dashboard (gated by ADMIN_EMAILS)
 paths:
   /healthz:
     get:
@@ -201,6 +203,61 @@ paths:
       responses:
         "204":
           description: Account deleted
+
+  /admin/overview:
+    get:
+      operationId: adminGetOverview
+      tags: [admin]
+      summary: KPI overview (admin only)
+      responses:
+        "200":
+          description: KPIs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOverview"
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [admin]
+      summary: Users with usage and revenue (admin only)
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminUserRow"
+  /admin/usage:
+    get:
+      operationId: adminGetUsage
+      tags: [admin]
+      summary: Daily usage series for the last 30 days (admin only)
+      responses:
+        "200":
+          description: Daily series
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminUsageDay"
+  /admin/payments:
+    get:
+      operationId: adminListPayments
+      tags: [admin]
+      summary: Recent purchases (admin only)
+      responses:
+        "200":
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminPaymentRow"
 
   /jobs/{id}/retry:
     post:
@@ -747,11 +804,13 @@ components:
           description: One of the entries currently in the photo's previousPreviews array
     CreditsBalance:
       type: object
-      required: [credits, signupBonusGranted]
+      required: [credits, signupBonusGranted, isAdmin]
       properties:
         credits:
           type: integer
         signupBonusGranted:
+          type: boolean
+        isAdmin:
           type: boolean
     CreditPack:
       type: object
@@ -804,3 +863,81 @@ components:
           type: array
           items:
             type: integer
+    AdminOverview:
+      type: object
+      required:
+        - totalUsers
+        - newUsers7d
+        - newUsers30d
+        - activeUsers7d
+        - activeUsers30d
+        - totalJobs
+        - totalPhotos
+        - previewsGenerated
+        - finalsGenerated
+        - creditsInCirculation
+        - revenueCentsAllTime
+        - revenueCents30d
+        - revenueCents7d
+      properties:
+        totalUsers: { type: integer }
+        newUsers7d: { type: integer }
+        newUsers30d: { type: integer }
+        activeUsers7d: { type: integer }
+        activeUsers30d: { type: integer }
+        totalJobs: { type: integer }
+        totalPhotos: { type: integer }
+        previewsGenerated: { type: integer }
+        finalsGenerated: { type: integer }
+        creditsInCirculation: { type: integer }
+        revenueCentsAllTime: { type: integer }
+        revenueCents30d: { type: integer }
+        revenueCents7d: { type: integer }
+    AdminUserRow:
+      type: object
+      required:
+        - id
+        - credits
+        - signupBonusGranted
+        - createdAt
+        - jobsCount
+        - photosCount
+        - finalsCount
+        - creditsPurchased
+        - revenueCents
+        - engagementScore
+      properties:
+        id: { type: string }
+        email: { type: string, nullable: true }
+        credits: { type: integer }
+        signupBonusGranted: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        jobsCount: { type: integer }
+        photosCount: { type: integer }
+        finalsCount: { type: integer }
+        creditsPurchased: { type: integer }
+        revenueCents: { type: integer }
+        lastActivityAt: { type: string, format: date-time, nullable: true }
+        engagementScore: { type: integer }
+    AdminUsageDay:
+      type: object
+      required: [date, signups, jobsCreated, previews, finals, revenueCents]
+      properties:
+        date: { type: string }
+        signups: { type: integer }
+        jobsCreated: { type: integer }
+        previews: { type: integer }
+        finals: { type: integer }
+        revenueCents: { type: integer }
+    AdminPaymentRow:
+      type: object
+      required: [id, userId, credits, priceCents, createdAt]
+      properties:
+        id: { type: integer }
+        userId: { type: string }
+        email: { type: string, nullable: true }
+        packId: { type: string, nullable: true }
+        credits: { type: integer }
+        priceCents: { type: integer }
+        stripeSessionId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }

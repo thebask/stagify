@@ -5,6 +5,7 @@ import { getUncachableStripeClient } from "../lib/stripeClient";
 import { addCredits } from "../lib/credits";
 import { sendCreditPurchaseEmail } from "../lib/email";
 import { clerkClient } from "@clerk/express";
+import { isAdminEmail } from "../middlewares/requireAdmin";
 
 const router: IRouter = Router();
 
@@ -23,6 +24,7 @@ router.get("/credits/me", async (req: Request, res: Response) => {
   res.json({
     credits: u?.credits ?? 0,
     signupBonusGranted: u?.signupBonusGranted ?? false,
+    isAdmin: isAdminEmail(req.userEmail),
   });
 });
 

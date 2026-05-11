@@ -56,6 +56,7 @@ export const GetStorageObjectParams = zod.object({
 export const GetMyCreditsResponse = zod.object({
   credits: zod.number(),
   signupBonusGranted: zod.boolean(),
+  isAdmin: zod.boolean(),
 });
 
 /**
@@ -110,6 +111,74 @@ export const ListCreditTransactionsResponse = zod.array(
  * @summary Download a JSON export of the user's data (GDPR)
  */
 export const ExportAccountResponse = zod.object({}).passthrough();
+
+/**
+ * @summary KPI overview (admin only)
+ */
+export const AdminGetOverviewResponse = zod.object({
+  totalUsers: zod.number(),
+  newUsers7d: zod.number(),
+  newUsers30d: zod.number(),
+  activeUsers7d: zod.number(),
+  activeUsers30d: zod.number(),
+  totalJobs: zod.number(),
+  totalPhotos: zod.number(),
+  previewsGenerated: zod.number(),
+  finalsGenerated: zod.number(),
+  creditsInCirculation: zod.number(),
+  revenueCentsAllTime: zod.number(),
+  revenueCents30d: zod.number(),
+  revenueCents7d: zod.number(),
+});
+
+/**
+ * @summary Users with usage and revenue (admin only)
+ */
+export const AdminListUsersResponseItem = zod.object({
+  id: zod.string(),
+  email: zod.string().nullish(),
+  credits: zod.number(),
+  signupBonusGranted: zod.boolean(),
+  createdAt: zod.coerce.date(),
+  jobsCount: zod.number(),
+  photosCount: zod.number(),
+  finalsCount: zod.number(),
+  creditsPurchased: zod.number(),
+  revenueCents: zod.number(),
+  lastActivityAt: zod.coerce.date().nullish(),
+  engagementScore: zod.number(),
+});
+export const AdminListUsersResponse = zod.array(AdminListUsersResponseItem);
+
+/**
+ * @summary Daily usage series for the last 30 days (admin only)
+ */
+export const AdminGetUsageResponseItem = zod.object({
+  date: zod.string(),
+  signups: zod.number(),
+  jobsCreated: zod.number(),
+  previews: zod.number(),
+  finals: zod.number(),
+  revenueCents: zod.number(),
+});
+export const AdminGetUsageResponse = zod.array(AdminGetUsageResponseItem);
+
+/**
+ * @summary Recent purchases (admin only)
+ */
+export const AdminListPaymentsResponseItem = zod.object({
+  id: zod.number(),
+  userId: zod.string(),
+  email: zod.string().nullish(),
+  packId: zod.string().nullish(),
+  credits: zod.number(),
+  priceCents: zod.number(),
+  stripeSessionId: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const AdminListPaymentsResponse = zod.array(
+  AdminListPaymentsResponseItem,
+);
 
 /**
  * @summary Reset all failed photos in a job back to "uploaded" so they can be re-processed

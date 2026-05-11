@@ -9,4 +9,5 @@
 export interface CreditsBalance {
   credits: number;
   signupBonusGranted: boolean;
+  isAdmin: boolean;
 }

@@ -11,6 +11,7 @@ import { Home } from "@/pages/home";
 import { NewJob } from "@/pages/new-job";
 import { JobDetails } from "@/pages/job-details";
 import { Account } from "@/pages/account";
+import { Admin } from "@/pages/admin";
 import { PrivacyPolicy, TermsOfService, CookiePolicy } from "@/pages/legal";
 import { Landing, BlogPlaceholder } from "@/pages/landing";
 import { CookieBanner } from "@/components/cookie-banner";
@@ -185,6 +186,11 @@ function Router() {
       <Route path="/app/account">
         <Protected>
           <Account />
+        </Protected>
+      </Route>
+      <Route path="/app/admin">
+        <Protected>
+          <Admin />
         </Protected>
       </Route>
       <Route path="/privacy" component={PrivacyPolicy} />
