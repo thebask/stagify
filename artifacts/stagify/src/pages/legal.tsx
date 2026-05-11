@@ -151,10 +151,10 @@ export function TermsOfService() {
 
       <h2>5. Credits and payments</h2>
       <ul>
-        <li>The Service runs on prepaid credits sold in packs (currently $9 / $29 / $99 for 10 / 50 / 200 photos).</li>
-        <li>1 credit is consumed when a low-resolution preview is generated. Final high-resolution renders are included.</li>
+        <li>The Service runs on prepaid credits sold in packs (currently $9 / $29 / $99 for 40 / 200 / 800 credits — enough for up to 10 / 50 / 200 complete photos).</li>
+        <li>1 credit is consumed when a low-resolution preview is generated. The HD final render costs 3 additional credits, so a complete photo (preview + HD final) consumes 4 credits.</li>
         <li>Regenerating a preview costs 1 additional credit.</li>
-        <li>If a render fails for technical reasons, the credit is refunded automatically.</li>
+        <li>If a render fails for technical reasons, the credits are refunded automatically.</li>
         <li>Credits are non-transferable, non-refundable, and have no cash value.</li>
         <li>New users receive 5 free welcome credits.</li>
       </ul>

@@ -34,7 +34,7 @@ export function BuyCreditsModal({ open, onClose }: Props) {
           <div>
             <h2 className="font-serif text-2xl">Buy credits</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              1 credit = 1 photo preview. Final renders are included.
+              1 credit per preview · 3 credits per HD render. 1 complete photo = 4 credits.
             </p>
           </div>
           <button
@@ -53,7 +53,8 @@ export function BuyCreditsModal({ open, onClose }: Props) {
               ))
             : packs.map((pack) => {
                 const usd = (pack.priceCents / 100).toFixed(2);
-                const perPhoto = (pack.priceCents / 100 / pack.credits).toFixed(2);
+                const completePhotos = Math.floor(pack.credits / 4);
+                const perPhoto = (pack.priceCents / 100 / completePhotos).toFixed(2);
                 return (
                   <div
                     key={pack.id}
@@ -65,11 +66,11 @@ export function BuyCreditsModal({ open, onClose }: Props) {
                     </div>
                     <div className="text-3xl font-serif mb-1">{pack.credits}</div>
                     <div className="text-xs text-muted-foreground mb-4">
-                      staged photos
+                      credits · up to {completePhotos} complete photos
                     </div>
                     <div className="text-2xl font-medium mb-1">${usd}</div>
                     <div className="text-xs text-muted-foreground mb-5">
-                      ${perPhoto} per photo
+                      ${perPhoto} per complete photo
                     </div>
                     <button
                       type="button"

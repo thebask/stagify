@@ -197,9 +197,9 @@ function ForWho() {
 
 function Pricing() {
   const packs = [
-    { label: "Starter", credits: 10, price: 9, features: ["10 staged photos", "Disclosure watermark", "HD download"] },
-    { label: "Pro", credits: 50, price: 29, features: ["50 staged photos", "Disclosure watermark", "HD download", "Priority email support"], featured: true },
-    { label: "Studio", credits: 200, price: 99, features: ["200 staged photos", "Disclosure watermark", "HD download", "Dedicated support"] },
+    { label: "Starter", credits: 40, photos: 10, price: 9, features: ["Up to 10 complete photos", "1 cr / preview · 3 cr / HD render", "Disclosure watermark", "HD download"] },
+    { label: "Pro", credits: 200, photos: 50, price: 29, features: ["Up to 50 complete photos", "1 cr / preview · 3 cr / HD render", "Disclosure watermark", "HD download", "Priority email support"], featured: true },
+    { label: "Studio", credits: 800, photos: 200, price: 99, features: ["Up to 200 complete photos", "1 cr / preview · 3 cr / HD render", "Disclosure watermark", "HD download", "Dedicated support"] },
   ];
   return (
     <section id="pricing" className="bg-muted/30 py-24">
@@ -227,7 +227,7 @@ function Pricing() {
               <div className="font-serif text-xl mb-1">{p.label}</div>
               <div className="text-4xl font-serif mb-1">${p.price}</div>
               <div className="text-xs text-muted-foreground mb-6">
-                {p.credits} photos · one-time
+                {p.credits} credits · {p.photos} complete photos · one-time
               </div>
               <ul className="space-y-2 mb-8 text-sm">
                 {p.features.map((f) => (
@@ -297,7 +297,11 @@ function Faq() {
     },
     {
       q: "What if I don't like the preview?",
-      a: "You can regenerate the preview as many times as you want (each regeneration costs 1 credit). If you don't approve it, no final version is generated.",
+      a: "You can regenerate the preview as many times as you want (each regeneration costs 1 credit). If you don't approve it, no HD render is generated and you don't pay the HD render cost.",
+    },
+    {
+      q: "How are credits charged?",
+      a: "1 credit per low-res preview, 3 credits per HD render. A complete photo (preview + HD render you approve) is 4 credits. If a render fails for technical reasons, the credits are refunded automatically.",
     },
     {
       q: "Do credits expire?",

@@ -4,7 +4,19 @@ import { db, jobs, photos } from "@workspace/db";
 import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
-import { chargeCredit, refundCredit, InsufficientCreditsError } from "../lib/credits";
+import {
+  chargeCredit,
+  refundCredit,
+  chargeCredits,
+  refundCredits,
+  InsufficientCreditsError,
+} from "../lib/credits";
+
+// Pricing: HD final renders cost more than low-res previews, so they're
+// billed at a higher rate. Keep these in one place — search the codebase
+// before changing them; UI copy in landing.tsx / buy-credits-modal.tsx
+// must stay in sync.
+const FINAL_CREDIT_COST = 3;
 import { sendJobReadyEmail } from "../lib/email";
 
 async function maybeNotifyJobReady(
@@ -352,10 +364,13 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
   res.json(refreshed);
 });
 
-async function processPhotoFinal(photoId: number) {
+async function processPhotoFinal(photoId: number, userId: string) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p || !p.previewPath) return;
-  if (await isJobCancelled(p.jobId, "finalizing")) return;
+  if (await isJobCancelled(p.jobId, "finalizing")) {
+    await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled:${photoId}`);
+    return;
+  }
   await db
     .update(photos)
     .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
@@ -365,7 +380,10 @@ async function processPhotoFinal(photoId: number) {
       storage,
       p.previewPath,
     );
-    if (await isJobCancelled(p.jobId, "finalizing")) return;
+    if (await isJobCancelled(p.jobId, "finalizing")) {
+      await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled_post:${photoId}`);
+      return;
+    }
     await db
       .update(photos)
       .set({
@@ -375,12 +393,16 @@ async function processPhotoFinal(photoId: number) {
       })
       .where(eq(photos.id, photoId));
   } catch (err) {
-    if (await isJobCancelled(p.jobId, "finalizing")) return;
+    if (await isJobCancelled(p.jobId, "finalizing")) {
+      await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled:${photoId}`);
+      return;
+    }
     const msg = err instanceof Error ? err.message : String(err);
     await db
       .update(photos)
       .set({ status: "error", errorMessage: msg, updatedAt: new Date() })
       .where(eq(photos.id, photoId));
+    await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_error:${photoId}`);
   }
 }
 
@@ -401,10 +423,30 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     return;
   }
   const list = await db.select().from(photos).where(eq(photos.jobId, id));
-  const targets = list.filter((p) => p.approved === 1 && p.prompt);
+  const targets = list.filter(
+    (p) => p.approved === 1 && p.prompt && !p.finalPath,
+  );
   if (targets.length === 0) {
     res.status(400).json({ error: "No approved photos to finalize" });
     return;
+  }
+  // Charge FINAL_CREDIT_COST credits per approved photo up-front.
+  // Refunded per-photo by processPhotoFinal on failure or cancel.
+  const chargedFinal: number[] = [];
+  try {
+    for (const p of targets) {
+      await chargeCredits(userId, FINAL_CREDIT_COST, `final:${p.id}`);
+      chargedFinal.push(p.id);
+    }
+  } catch (err) {
+    for (const _ of chargedFinal) {
+      await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_charge_failed`);
+    }
+    if (err instanceof InsufficientCreditsError) {
+      res.status(402).json({ error: "Insufficient credits" });
+      return;
+    }
+    throw err;
   }
   await db
     .update(jobs)
@@ -415,7 +457,7 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
   void (async () => {
     try {
       for (const p of targets) {
-        await processPhotoFinal(p.id);
+        await processPhotoFinal(p.id, userId);
       }
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
@@ -635,17 +677,39 @@ router.post(
       res.status(400).json({ error: "Final already generated" });
       return;
     }
+
+    const userId = req.userId!;
+    try {
+      await chargeCredits(userId, FINAL_CREDIT_COST, `final:${id}`);
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        res.status(402).json({ error: "Insufficient credits" });
+        return;
+      }
+      throw err;
+    }
+
+    // Atomic claim: only one concurrent caller can flip the photo into
+    // 'finalizing'. Refund the loser to prevent double-charge.
+    const claimed = await db
+      .update(photos)
+      .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
+      .where(
+        sql`${photos.id} = ${id} AND ${photos.status} NOT IN ('analyzing','finalizing') AND ${photos.finalPath} IS NULL`,
+      )
+      .returning({ id: photos.id });
+    if (claimed.length === 0) {
+      await refundCredits(userId, FINAL_CREDIT_COST, `final:${id}:race-refund`);
+      res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
     await db
       .update(jobs)
       .set({ status: "finalizing", updatedAt: new Date() })
       .where(eq(jobs.id, p.jobId));
-    await db
-      .update(photos)
-      .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
-      .where(eq(photos.id, id));
     void (async () => {
       try {
-        await processPhotoFinal(id);
+        await processPhotoFinal(id, userId);
       } catch (err) {
         req.log.error({ err }, "Per-photo final failed");
       } finally {

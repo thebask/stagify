@@ -20,6 +20,7 @@ function reasonLabel(reason: string): { label: string; icon: React.ReactNode } {
   if (reason.startsWith("refund_")) return { label: "Refund (failed render)", icon: <ArrowUpCircle className="w-4 h-4 text-amber-600" /> };
   if (reason.startsWith("preview:")) return { label: "Preview generation", icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
   if (reason.startsWith("regenerate:")) return { label: "Preview regeneration", icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
+  if (reason.startsWith("final:")) return { label: "HD render", icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
   return { label: reason, icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
 }
 

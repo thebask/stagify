@@ -8,10 +8,13 @@ import { clerkClient } from "@clerk/express";
 
 const router: IRouter = Router();
 
+// 1 complete photo = 1 preview (1 cr) + 1 HD final (3 cr) = 4 credits.
+// Pack credit totals are sized so each pack still covers the headline
+// number of complete photos (10/50/200) at $9/$29/$99.
 export const CREDIT_PACKS = [
-  { id: "starter", credits: 10, priceCents: 900, label: "Starter" },
-  { id: "pro", credits: 50, priceCents: 2900, label: "Pro" },
-  { id: "studio", credits: 200, priceCents: 9900, label: "Studio" },
+  { id: "starter", credits: 40, photos: 10, priceCents: 900, label: "Starter" },
+  { id: "pro", credits: 200, photos: 50, priceCents: 2900, label: "Pro" },
+  { id: "studio", credits: 800, photos: 200, priceCents: 9900, label: "Studio" },
 ] as const;
 
 router.get("/credits/me", async (req: Request, res: Response) => {
@@ -78,7 +81,7 @@ router.post("/credits/checkout", async (req: Request, res: Response) => {
           unit_amount: pack.priceCents,
           product_data: {
             name: `Stagify — ${pack.label} Pack`,
-            description: `${pack.credits} photo credits`,
+            description: `${pack.credits} credits — up to ${pack.photos} complete photos`,
           },
         },
         quantity: 1,
