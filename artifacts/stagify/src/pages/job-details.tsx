@@ -176,6 +176,68 @@ export function JobDetails() {
   const addPhoto = useAddJobPhoto();
   const cancelJob = useCancelJob();
 
+  const MAX_CONCURRENT_RENDERS = 5;
+  const renderInFlightRef = useRef<Set<number>>(new Set());
+  const renderQueueRef = useRef<Array<{ photoId: number; label: string; run: () => Promise<unknown> }>>([]);
+  const [queueVersion, setQueueVersion] = useState(0);
+  const bumpQueue = () => setQueueVersion((v) => v + 1);
+
+  const tryStartNextRender = () => {
+    while (
+      renderInFlightRef.current.size < MAX_CONCURRENT_RENDERS &&
+      renderQueueRef.current.length > 0
+    ) {
+      const task = renderQueueRef.current.shift()!;
+      renderInFlightRef.current.add(task.photoId);
+      bumpQueue();
+      task.run().catch(() => {
+        renderInFlightRef.current.delete(task.photoId);
+        bumpQueue();
+        tryStartNextRender();
+      });
+    }
+  };
+
+  const enqueueRender = (
+    photoId: number,
+    label: string,
+    run: () => Promise<unknown>,
+  ) => {
+    renderQueueRef.current.push({ photoId, label, run });
+    bumpQueue();
+    tryStartNextRender();
+    if (renderInFlightRef.current.size >= MAX_CONCURRENT_RENDERS) {
+      const pos = renderQueueRef.current.findIndex((t) => t.photoId === photoId) + 1;
+      toast({
+        title: "Queued",
+        description: `Max ${MAX_CONCURRENT_RENDERS} renders run at the same time. Position ${pos} in queue — will start automatically.`,
+      });
+    }
+  };
+
+  const isPhotoInRenderFlight = (id: number) => renderInFlightRef.current.has(id);
+  const isPhotoQueued = (id: number) =>
+    renderQueueRef.current.some((t) => t.photoId === id);
+  const queuedCount = renderQueueRef.current.length;
+  const inFlightCount = renderInFlightRef.current.size;
+
+  useEffect(() => {
+    if (!job) return;
+    let freed = false;
+    for (const id of Array.from(renderInFlightRef.current)) {
+      const p = job.photos.find((ph) => ph.id === id);
+      if (!p || (p.status !== "analyzing" && p.status !== "finalizing")) {
+        renderInFlightRef.current.delete(id);
+        freed = true;
+      }
+    }
+    if (freed) {
+      bumpQueue();
+      tryStartNextRender();
+    }
+    void queueVersion;
+  }, [job, queueVersion]);
+
   const handleCancel = async () => {
     if (!confirm("Cancel the in-progress staging? Already completed photos will be kept.")) return;
     try {
@@ -203,29 +265,33 @@ export function JobDetails() {
     }
   };
 
-  const handleGeneratePhotoPreview = async (photoId: number) => {
-    try {
-      await generatePhotoPreview.mutateAsync({ id: photoId });
-      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-      toast({ title: "Analysis started", description: "Our AI is staging this photo." });
-    } catch (e) {
-      const status = (e as { response?: { status?: number } })?.response?.status;
-      if (status === 402) {
-        toast({ variant: "destructive", title: "Out of credits", description: "Buy more credits to continue." });
-      } else {
-        toast({ variant: "destructive", title: "Error", description: "Could not start generation." });
+  const handleGeneratePhotoPreview = (photoId: number) => {
+    enqueueRender(photoId, "Analyze", async () => {
+      try {
+        await generatePhotoPreview.mutateAsync({ id: photoId });
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      } catch (e) {
+        const status = (e as { response?: { status?: number } })?.response?.status;
+        if (status === 402) {
+          toast({ variant: "destructive", title: "Out of credits", description: "Buy more credits to continue." });
+        } else {
+          toast({ variant: "destructive", title: "Error", description: "Could not start generation." });
+        }
+        throw e;
       }
-    }
+    });
   };
 
-  const handleGeneratePhotoFinal = async (photoId: number) => {
-    try {
-      await generatePhotoFinal.mutateAsync({ id: photoId });
-      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-      toast({ title: "HD render started", description: "Generating the high-resolution version." });
-    } catch (e) {
-      toast({ variant: "destructive", title: "Error", description: "Could not start the HD render." });
-    }
+  const handleGeneratePhotoFinal = (photoId: number) => {
+    enqueueRender(photoId, "HD render", async () => {
+      try {
+        await generatePhotoFinal.mutateAsync({ id: photoId });
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      } catch (e) {
+        toast({ variant: "destructive", title: "Error", description: "Could not start the HD render." });
+        throw e;
+      }
+    });
   };
 
   const handleApprove = async (photoId: number, approved: boolean) => {
@@ -238,14 +304,16 @@ export function JobDetails() {
     }
   };
 
-  const handleRegenerate = async (photoId: number) => {
-    try {
-      await regeneratePreview.mutateAsync({ id: photoId });
-      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-      toast({ title: "Regenerating", description: "A new version is being generated." });
-    } catch (e) {
-      toast({ variant: "destructive", title: "Error", description: "Could not regenerate." });
-    }
+  const handleRegenerate = (photoId: number) => {
+    enqueueRender(photoId, "Regenerate", async () => {
+      try {
+        await regeneratePreview.mutateAsync({ id: photoId });
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      } catch (e) {
+        toast({ variant: "destructive", title: "Error", description: "Could not regenerate." });
+        throw e;
+      }
+    });
   };
 
   const handleRestorePreview = async (photoId: number, previewPath: string) => {
@@ -354,6 +422,27 @@ export function JobDetails() {
 
   return (
     <Layout>
+      {(inFlightCount > 0 || queuedCount > 0) && (
+        <div
+          className="fixed bottom-6 right-6 z-40 max-w-xs rounded-2xl border bg-white shadow-lg px-4 py-3 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4"
+          data-testid="render-queue-banner"
+        >
+          <div className="flex items-center justify-center w-9 h-9 rounded-full bg-primary/10 text-primary shrink-0">
+            <Loader2 className="w-4 h-4 animate-spin" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground leading-tight">
+              {inFlightCount} render{inFlightCount === 1 ? "" : "s"} in progress
+              {queuedCount > 0 && ` · ${queuedCount} queued`}
+            </p>
+            <p className="text-xs text-muted-foreground leading-tight">
+              {queuedCount > 0
+                ? `Max ${MAX_CONCURRENT_RENDERS} run at a time. Queued ones start automatically.`
+                : `Up to ${MAX_CONCURRENT_RENDERS} can run at the same time.`}
+            </p>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
@@ -485,7 +574,9 @@ export function JobDetails() {
           const downloadablePath = photo.finalPath ?? (photo.approved === 1 ? photo.previewPath : null);
           const isFinal = !!photo.finalPath;
           const photoBusy = photo.status === "analyzing" || photo.status === "finalizing";
-          const canEditPhoto = !photoBusy;
+          const photoQueued = isPhotoQueued(photo.id);
+          const photoLocked = photoBusy || photoQueued || isPhotoInRenderFlight(photo.id);
+          const canEditPhoto = !photoBusy && !photoQueued;
           return (
             <div
               key={photo.id}
@@ -510,6 +601,9 @@ export function JobDetails() {
                   )}
                   {photo.status === 'error' && (
                     <span className="text-xs text-destructive bg-destructive/10 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><AlertCircle className="w-3 h-3 mr-1"/>Error</span>
+                  )}
+                  {photoQueued && !photoBusy && (
+                    <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Queued</span>
                   )}
                 </div>
                 {canEditPhoto && (
@@ -596,18 +690,24 @@ export function JobDetails() {
                       <span className="text-xs text-destructive/80 max-w-md">{photo.errorMessage}</span>
                     </div>
                   )}
-                  {(photo.status === 'uploaded' || photo.status === 'error') && (
+                  {(photo.status === 'uploaded' || photo.status === 'error') && !photoQueued && (
                     <div className="absolute bottom-3 right-3">
                       <Button
                         size="sm"
                         onClick={() => handleGeneratePhotoPreview(photo.id)}
-                        disabled={generatePhotoPreview.isPending}
+                        disabled={photoLocked}
                         className="shadow-lg"
                         data-testid={`btn-generate-photo-preview-${photo.id}`}
                       >
                         <Wand2 className="w-4 h-4 mr-2" />
                         {photo.status === 'error' ? 'Try again' : 'Analyze and make it better'}
                       </Button>
+                    </div>
+                  )}
+                  {photoQueued && !photoBusy && (
+                    <div className="absolute inset-0 bg-amber-50/70 backdrop-blur-sm flex flex-col items-center justify-center">
+                      <Loader2 className="w-8 h-8 text-amber-700 animate-spin mb-2" />
+                      <span className="text-sm font-medium text-amber-900">Waiting in queue…</span>
                     </div>
                   )}
                 </div>
