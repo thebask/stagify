@@ -351,7 +351,6 @@ export function JobDetails() {
   const isProcessing = isAnalyzing || isFinalizing;
   const canMutatePhotos = !isProcessing;
 
-  const photoLimitReached = false;
 
   return (
     <Layout>
@@ -385,10 +384,9 @@ export function JobDetails() {
               variant="outline"
               size="lg"
               onClick={() => fileInputRef.current?.click()}
-              disabled={uploading || photoLimitReached}
+              disabled={uploading}
               className="shadow-sm"
               data-testid="btn-add-photos"
-              title={photoLimitReached ? "10 photos per project limit" : undefined}
             >
               {uploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
               Add photos
@@ -831,7 +829,7 @@ export function JobDetails() {
             </div>
           )}
 
-        {canMutatePhotos && !isFinalsReady && !photoLimitReached && (
+        {canMutatePhotos && !isFinalsReady && (
           <div
             role="button"
             tabIndex={0}

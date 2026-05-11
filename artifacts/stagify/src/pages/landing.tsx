@@ -293,7 +293,7 @@ function Faq() {
     },
     {
       q: "How many photos can I upload per project?",
-      a: "Up to 10 photos per project. You can create as many projects as you want.",
+      a: "There's no limit — upload as many photos as you need per project, and create as many projects as you want.",
     },
     {
       q: "What if I don't like the preview?",
