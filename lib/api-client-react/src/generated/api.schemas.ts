@@ -119,3 +119,25 @@ export interface CreateCheckoutBody {
 export interface CheckoutSession {
   url: string;
 }
+
+export interface CreditTransaction {
+  id: number;
+  delta: number;
+  reason: string;
+  stripeSessionId?: string | null;
+  createdAt: string;
+}
+
+export interface RetryResult {
+  retried: number[];
+}
+
+export type ListCreditTransactionsParams = {
+  /**
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+};
+
+export type ExportAccount200 = { [key: string]: unknown };

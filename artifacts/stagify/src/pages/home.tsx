@@ -3,7 +3,7 @@ import { useListJobs, useDeleteJob, getListJobsQueryKey } from "@workspace/api-c
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { format } from "date-fns";
-import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2 } from "lucide-react";
+import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2, UploadCloud, Wand2, Download, Sparkles } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
@@ -78,15 +78,58 @@ export function Home() {
           <p className="text-muted-foreground">Could not load your projects. Please try again later.</p>
         </div>
       ) : !jobs || jobs.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center py-20 bg-muted/30 rounded-2xl border border-dashed">
-          <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6">
-            <ImageIcon className="w-10 h-10 text-primary opacity-80" />
+        <div className="flex-1 space-y-8">
+          <div className="bg-gradient-to-br from-primary/5 via-background to-muted/30 border rounded-2xl p-10 md:p-14 shadow-sm">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-primary bg-primary/10 px-3 py-1 rounded-full mb-5">
+                <Sparkles className="w-3.5 h-3.5" /> Welcome to Stagify
+              </div>
+              <h2 className="text-3xl md:text-4xl font-serif text-foreground mb-4">
+                Stage your first listing in 3 minutes
+              </h2>
+              <p className="text-muted-foreground text-base md:text-lg mb-8 leading-relaxed">
+                Upload phone photos of an empty or cluttered room. Our AI fills it with magazine-worthy
+                furniture, keeps walls and windows untouched, and gives you MLS-ready images with the
+                "Virtually staged" disclosure.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/app/jobs/new"
+                  className="inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors h-12 px-6 font-medium shadow-sm"
+                  data-testid="button-create-first"
+                >
+                  <Plus className="w-4 h-4" /> Create your first project
+                </Link>
+                <a
+                  href="/stagify/#how-it-works"
+                  className="inline-flex items-center gap-2 rounded-md border bg-white hover:bg-accent transition-colors h-12 px-6 font-medium text-foreground"
+                >
+                  See how it works
+                </a>
+              </div>
+            </div>
           </div>
-          <h2 className="text-2xl font-serif mb-2 text-foreground">No projects yet</h2>
-          <p className="text-muted-foreground mb-8 max-w-md text-center">Start by uploading photos of an empty or cluttered room. Our AI will turn it into a magazine-worthy space.</p>
-          <Link href="/app/jobs/new" className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 px-8 py-2" data-testid="button-create-first">
-            Start your first project
-          </Link>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              { icon: UploadCloud, title: "1 · Upload your photos", body: "Drag and drop room photos from your phone. JPG, PNG, HEIC — all supported." },
+              { icon: Wand2, title: "2 · Approve the previews", body: "We generate quick low-res previews. Approve the ones you love, regenerate the rest." },
+              { icon: Download, title: "3 · Download high-res", body: "Get final 1024×1024 staged images with the disclosure watermark, ready for your listing." },
+            ].map((step, i) => (
+              <div key={i} className="bg-white border rounded-xl p-6 shadow-sm">
+                <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-4">
+                  <step.icon className="w-5 h-5" />
+                </div>
+                <h3 className="font-serif text-lg mb-1.5 text-foreground">{step.title}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{step.body}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="text-center text-sm text-muted-foreground">
+            <Sparkles className="w-4 h-4 inline mr-1 text-primary" />
+            You have <strong className="text-foreground">5 free credits</strong> as a welcome gift — that's 5 staged photos on us.
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

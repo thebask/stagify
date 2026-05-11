@@ -23,13 +23,17 @@ import type {
   CreateCheckoutBody,
   CreateJobBody,
   CreditPack,
+  CreditTransaction,
   CreditsBalance,
   ErrorEnvelope,
+  ExportAccount200,
   HealthStatus,
   Job,
   JobWithPhotos,
+  ListCreditTransactionsParams,
   Photo,
   RestorePreviewBody,
+  RetryResult,
   UpdatePhotoBody,
   UploadUrlRequest,
   UploadUrlResponse,
@@ -616,6 +620,347 @@ export const useCreateCreditCheckout = <
   TContext
 > => {
   return useMutation(getCreateCreditCheckoutMutationOptions(options));
+};
+
+/**
+ * @summary Recent credit transactions for the current user
+ */
+export const getListCreditTransactionsUrl = (
+  params?: ListCreditTransactionsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/credits/transactions?${stringifiedParams}`
+    : `/api/credits/transactions`;
+};
+
+export const listCreditTransactions = async (
+  params?: ListCreditTransactionsParams,
+  options?: RequestInit,
+): Promise<CreditTransaction[]> => {
+  return customFetch<CreditTransaction[]>(
+    getListCreditTransactionsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListCreditTransactionsQueryKey = (
+  params?: ListCreditTransactionsParams,
+) => {
+  return [`/api/credits/transactions`, ...(params ? [params] : [])] as const;
+};
+
+export const getListCreditTransactionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCreditTransactions>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListCreditTransactionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listCreditTransactions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListCreditTransactionsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listCreditTransactions>>
+  > = ({ signal }) =>
+    listCreditTransactions(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCreditTransactions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListCreditTransactionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCreditTransactions>>
+>;
+export type ListCreditTransactionsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Recent credit transactions for the current user
+ */
+
+export function useListCreditTransactions<
+  TData = Awaited<ReturnType<typeof listCreditTransactions>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListCreditTransactionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listCreditTransactions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListCreditTransactionsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Download a JSON export of the user's data (GDPR)
+ */
+export const getExportAccountUrl = () => {
+  return `/api/account/export`;
+};
+
+export const exportAccount = async (
+  options?: RequestInit,
+): Promise<ExportAccount200> => {
+  return customFetch<ExportAccount200>(getExportAccountUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getExportAccountQueryKey = () => {
+  return [`/api/account/export`] as const;
+};
+
+export const getExportAccountQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportAccount>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof exportAccount>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getExportAccountQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof exportAccount>>> = ({
+    signal,
+  }) => exportAccount({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportAccount>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ExportAccountQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportAccount>>
+>;
+export type ExportAccountQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Download a JSON export of the user's data (GDPR)
+ */
+
+export function useExportAccount<
+  TData = Awaited<ReturnType<typeof exportAccount>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof exportAccount>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getExportAccountQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Permanently delete the user, all jobs, photos, and stored objects (GDPR)
+ */
+export const getDeleteAccountUrl = () => {
+  return `/api/account`;
+};
+
+export const deleteAccount = async (options?: RequestInit): Promise<void> => {
+  return customFetch<void>(getDeleteAccountUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAccountMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAccount>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["deleteAccount"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    void
+  > = () => {
+    return deleteAccount(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAccountMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAccount>>
+>;
+
+export type DeleteAccountMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Permanently delete the user, all jobs, photos, and stored objects (GDPR)
+ */
+export const useDeleteAccount = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAccount>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getDeleteAccountMutationOptions(options));
+};
+
+/**
+ * @summary Reset all failed photos in a job back to "uploaded" so they can be re-processed
+ */
+export const getRetryFailedPhotosUrl = (id: number) => {
+  return `/api/jobs/${id}/retry`;
+};
+
+export const retryFailedPhotos = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RetryResult> => {
+  return customFetch<RetryResult>(getRetryFailedPhotosUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRetryFailedPhotosMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryFailedPhotos>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryFailedPhotos>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["retryFailedPhotos"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryFailedPhotos>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return retryFailedPhotos(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryFailedPhotosMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryFailedPhotos>>
+>;
+
+export type RetryFailedPhotosMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Reset all failed photos in a job back to "uploaded" so they can be re-processed
+ */
+export const useRetryFailedPhotos = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryFailedPhotos>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryFailedPhotos>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getRetryFailedPhotosMutationOptions(options));
 };
 
 /**

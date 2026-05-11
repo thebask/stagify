@@ -5,6 +5,44 @@ import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, Rest
 import { ObjectStorageService } from "../lib/objectStorage";
 import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
 import { chargeCredit, refundCredit, InsufficientCreditsError } from "../lib/credits";
+import { sendJobReadyEmail } from "../lib/email";
+
+async function maybeNotifyJobReady(
+  jobId: number,
+  status: "previews_ready" | "finals_ready",
+  userEmail: string | null | undefined,
+  baseUrl: string,
+) {
+  if (!userEmail) return;
+  try {
+    const [j] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
+    if (!j) return;
+    const list = await db.select().from(photos).where(eq(photos.jobId, jobId));
+    const count =
+      status === "previews_ready"
+        ? list.filter((p) => p.status === "preview_ready" || p.status === "final_ready").length
+        : list.filter((p) => p.status === "final_ready").length;
+    if (count === 0) return;
+    await sendJobReadyEmail({
+      to: userEmail,
+      jobName: j.name,
+      photoCount: count,
+      jobUrl: `${baseUrl}/stagify/app/jobs/${jobId}`,
+      kind: status === "previews_ready" ? "previews" : "finals",
+    });
+  } catch {
+    // best-effort; never block the pipeline
+  }
+}
+
+function getBaseUrl(req: Request): string {
+  const proto =
+    (req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0] ||
+    req.protocol ||
+    "https";
+  const host = req.get("host");
+  return `${proto}://${host}`;
+}
 
 const router: IRouter = Router();
 const storage = new ObjectStorageService();
@@ -285,6 +323,8 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     .set({ status: "analyzing", updatedAt: new Date() })
     .where(eq(jobs.id, id));
 
+  const userEmail = req.userEmail;
+  const baseUrl = getBaseUrl(req);
   void (async () => {
     try {
       for (const p of targets) {
@@ -299,6 +339,9 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
         .update(jobs)
         .set({ status: next, updatedAt: new Date() })
         .where(eq(jobs.id, id));
+      if (next === "previews_ready") {
+        await maybeNotifyJobReady(id, "previews_ready", userEmail, baseUrl);
+      }
     } catch (err) {
       req.log.error({ err }, "Preview batch failed");
       await finalizeJobStatusAfterError(id).catch(() => undefined);
@@ -367,6 +410,8 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     .update(jobs)
     .set({ status: "finalizing", updatedAt: new Date() })
     .where(eq(jobs.id, id));
+  const userEmail = req.userEmail;
+  const baseUrl = getBaseUrl(req);
   void (async () => {
     try {
       for (const p of targets) {
@@ -379,6 +424,9 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
         .update(jobs)
         .set({ status: next, updatedAt: new Date() })
         .where(eq(jobs.id, id));
+      if (next === "finals_ready") {
+        await maybeNotifyJobReady(id, "finals_ready", userEmail, baseUrl);
+      }
     } catch (err) {
       req.log.error({ err }, "Final batch failed");
       await finalizeJobStatusAfterError(id).catch(() => undefined);

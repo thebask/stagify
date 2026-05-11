@@ -16,6 +16,8 @@ tags:
     description: Staging jobs and photos
   - name: credits
     description: Credit balance and Stripe checkout
+  - name: account
+    description: User account export and deletion (GDPR)
 paths:
   /healthz:
     get:
@@ -155,6 +157,87 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckoutSession"
+
+  /credits/transactions:
+    get:
+      operationId: listCreditTransactions
+      tags: [credits]
+      summary: Recent credit transactions for the current user
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        "200":
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CreditTransaction"
+
+  /account/export:
+    get:
+      operationId: exportAccount
+      tags: [account]
+      summary: Download a JSON export of the user's data (GDPR)
+      responses:
+        "200":
+          description: Export file
+          content:
+            application/json:
+              schema:
+                type: object
+  /account:
+    delete:
+      operationId: deleteAccount
+      tags: [account]
+      summary: Permanently delete the user, all jobs, photos, and stored objects (GDPR)
+      responses:
+        "204":
+          description: Account deleted
+
+  /jobs/{id}/retry:
+    post:
+      operationId: retryFailedPhotos
+      tags: [jobs]
+      summary: Reset all failed photos in a job back to "uploaded" so they can be re-processed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of photo ids that were reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetryResult"
+        "400":
+          description: No failed photos to retry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Job currently processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /jobs:
     get:
@@ -697,3 +780,27 @@ components:
       properties:
         url:
           type: string
+    CreditTransaction:
+      type: object
+      required: [id, delta, reason, createdAt]
+      properties:
+        id:
+          type: integer
+        delta:
+          type: integer
+        reason:
+          type: string
+        stripeSessionId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    RetryResult:
+      type: object
+      required: [retried]
+      properties:
+        retried:
+          type: array
+          items:
+            type: integer

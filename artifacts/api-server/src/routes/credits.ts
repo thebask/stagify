@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { db, users } from "@workspace/db";
 import { getUncachableStripeClient } from "../lib/stripeClient";
 import { addCredits } from "../lib/credits";
+import { sendCreditPurchaseEmail } from "../lib/email";
+import { clerkClient } from "@clerk/express";
 
 const router: IRouter = Router();
 
@@ -100,12 +102,38 @@ export async function handleStripeCheckoutCompleted(session: any, eventId?: stri
   const sessionId = session?.id as string | undefined;
   if (!userId || !credits || credits <= 0 || !sessionId) return;
   if (session?.payment_status && session.payment_status !== "paid") return;
-  await addCredits(
+  const wasNew = await addCredits(
     userId,
     credits,
     `purchase:${packId ?? "unknown"}${eventId ? `:${eventId}` : ""}`,
     sessionId,
   );
+  if (wasNew) {
+    try {
+      const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+      let email: string | null = u?.email ?? null;
+      if (!email) {
+        try {
+          const cu = await clerkClient.users.getUser(userId);
+          email = cu.primaryEmailAddress?.emailAddress ?? null;
+        } catch {
+          // ignore
+        }
+      }
+      const pack = CREDIT_PACKS.find((p) => p.id === packId);
+      if (email) {
+        await sendCreditPurchaseEmail({
+          to: email,
+          credits,
+          packLabel: pack?.label ?? "credit",
+          newBalance: u?.credits ?? credits,
+          appUrl: process.env["APP_PUBLIC_URL"] ?? "https://stagify.app/stagify/app",
+        });
+      }
+    } catch {
+      // best-effort
+    }
+  }
 }
 
 export default router;

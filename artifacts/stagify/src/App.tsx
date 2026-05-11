@@ -10,6 +10,7 @@ import NotFound from "@/pages/not-found";
 import { Home } from "@/pages/home";
 import { NewJob } from "@/pages/new-job";
 import { JobDetails } from "@/pages/job-details";
+import { Account } from "@/pages/account";
 import { Landing, BlogPlaceholder } from "@/pages/landing";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -166,6 +167,11 @@ function Router() {
       <Route path="/app/jobs/:id">
         <Protected>
           <JobDetails />
+        </Protected>
+      </Route>
+      <Route path="/app/account">
+        <Protected>
+          <Account />
         </Protected>
       </Route>
       <Route component={NotFound} />

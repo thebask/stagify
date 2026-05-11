@@ -59,7 +59,7 @@ export function NewJob() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      addFiles(Array.from(e.target.files));
+      void addFiles(Array.from(e.target.files));
     }
   };
 
@@ -67,33 +67,93 @@ export function NewJob() {
     e.preventDefault();
     e.stopPropagation();
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      addFiles(Array.from(e.dataTransfer.files));
+      void addFiles(Array.from(e.dataTransfer.files));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const addFiles = (newFiles: File[]) => {
-    const validFiles = newFiles.filter(file => file.type.startsWith('image/'));
-    
-    if (validFiles.length !== newFiles.length) {
+  const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+  const ACCEPTED_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
+  const HEIC_RE = /\.(heic|heif)$/i;
+
+  async function convertHeicIfNeeded(file: File): Promise<File> {
+    if (!HEIC_RE.test(file.name) && !["image/heic", "image/heif"].includes(file.type)) {
+      return file;
+    }
+    const heic2any = (await import("heic2any")).default;
+    const blob = (await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 })) as Blob;
+    const newName = file.name.replace(HEIC_RE, ".jpg");
+    return new File([blob], newName, { type: "image/jpeg" });
+  }
+
+  const addFiles = async (newFiles: File[]) => {
+    const tooBig: string[] = [];
+    const wrongType: string[] = [];
+    const accepted: File[] = [];
+    for (const f of newFiles) {
+      const isImage = f.type.startsWith("image/") || ACCEPTED_EXT.test(f.name);
+      if (!isImage) {
+        wrongType.push(f.name);
+        continue;
+      }
+      if (f.size > MAX_FILE_SIZE) {
+        tooBig.push(f.name);
+        continue;
+      }
+      accepted.push(f);
+    }
+    if (wrongType.length) {
       toast({
         variant: "destructive",
         title: "Unsupported format",
-        description: "Only image files (JPEG, PNG) are supported.",
+        description: `Skipped ${wrongType.length} file(s). Allowed: JPG, PNG, WEBP, HEIC.`,
+      });
+    }
+    if (tooBig.length) {
+      toast({
+        variant: "destructive",
+        title: "Files too large",
+        description: `Skipped ${tooBig.length} file(s) over 25 MB. Please compress and try again.`,
+      });
+    }
+    if (accepted.length === 0) return;
+
+    const hasHeic = accepted.some(
+      (f) => HEIC_RE.test(f.name) || ["image/heic", "image/heif"].includes(f.type),
+    );
+    if (hasHeic) {
+      toast({
+        title: "Converting iPhone photos…",
+        description: "HEIC files are being converted to JPEG.",
       });
     }
 
-    const newUploads = validFiles.map(file => ({
+    const prepared: File[] = [];
+    for (const f of accepted) {
+      try {
+        prepared.push(await convertHeicIfNeeded(f));
+      } catch {
+        toast({
+          variant: "destructive",
+          title: "Conversion failed",
+          description: `Could not convert ${f.name}. Please save as JPG and try again.`,
+        });
+      }
+    }
+
+    const newUploads = prepared.map((file) => ({
       id: Math.random().toString(36).substring(7),
       file,
       progress: 0,
-      status: 'pending' as const
+      status: "pending" as const,
     }));
 
-    setFiles(prev => [...prev, ...newUploads]);
+    setFiles((prev) => [...prev, ...newUploads]);
 
-    // Start uploads immediately
-    newUploads.forEach(upload => {
-      setFiles(prev => prev.map(f => f.id === upload.id ? { ...f, status: 'uploading' } : f));
+    newUploads.forEach((upload) => {
+      setFiles((prev) =>
+        prev.map((f) => (f.id === upload.id ? { ...f, status: "uploading" } : f)),
+      );
       void startUpload(upload.id, upload.file);
     });
   };
@@ -202,11 +262,11 @@ export function NewJob() {
               onClick={() => fileInputRef.current?.click()}
               data-testid="dropzone-upload"
             >
-              <input 
-                type="file" 
-                multiple 
-                accept="image/jpeg,image/png" 
-                className="hidden" 
+              <input
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                className="hidden"
                 ref={fileInputRef}
                 onChange={handleFileChange}
               />
@@ -215,6 +275,7 @@ export function NewJob() {
               </div>
               <p className="text-lg font-medium text-foreground mb-2">Drag your photos here</p>
               <p className="text-muted-foreground text-sm">or click to browse from your device</p>
+              <p className="text-xs text-muted-foreground mt-3">JPG · PNG · WEBP · HEIC · max 25 MB per file</p>
             </div>
             
             {files.length > 0 && (

@@ -10,6 +10,8 @@ import {
   useRegeneratePhotoPreview,
   useRestorePhotoPreview,
   useDeletePhoto,
+  useRetryFailedPhotos,
+  useGetMyCredits,
   useAddJobPhoto,
   useCancelJob,
   useUpdatePhoto,
@@ -21,7 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2 } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -175,6 +177,44 @@ export function JobDetails() {
   const deletePhoto = useDeletePhoto();
   const addPhoto = useAddJobPhoto();
   const cancelJob = useCancelJob();
+  const retryFailed = useRetryFailedPhotos();
+  const creditsQuery = useGetMyCredits();
+
+  const handleRetryFailed = async () => {
+    const failedCount = job?.photos?.filter((p) => p.status === "error").length ?? 0;
+    const balance = creditsQuery.data?.credits ?? 0;
+    if (failedCount > balance) {
+      toast({
+        variant: "destructive",
+        title: "Not enough credits",
+        description: `You have ${balance} credits but need ${failedCount} to retry these photos.`,
+      });
+      return;
+    }
+    try {
+      const res = await retryFailed.mutateAsync({ id: jobId });
+      const ids = res?.retried ?? [];
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({
+        title: `Retrying ${ids.length} photo${ids.length === 1 ? "" : "s"}`,
+        description: "We'll restage them in the background.",
+      });
+      for (const pid of ids) {
+        enqueueRender(pid, "preview", () =>
+          generatePhotoPreview
+            .mutateAsync({ id: pid })
+            .finally(() => {
+              renderInFlightRef.current.delete(pid);
+              bumpQueue();
+              tryStartNextRender();
+              queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+            }),
+        );
+      }
+    } catch {
+      toast({ variant: "destructive", title: "Could not retry", description: "Please try again." });
+    }
+  };
 
   const MAX_CONCURRENT_RENDERS = 5;
   const renderInFlightRef = useRef<Set<number>>(new Set());
@@ -492,6 +532,20 @@ export function JobDetails() {
             >
               <Wand2 className="w-4 h-4 mr-2" />
               Analyze and make it better
+            </Button>
+          )}
+
+          {!isAnalyzing && !isFinalizing && job.photos.some(p => p.status === "error") && (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={handleRetryFailed}
+              disabled={retryFailed.isPending}
+              className="shadow-sm border-amber-500/40 text-amber-700 hover:bg-amber-50"
+              data-testid="btn-retry-failed"
+            >
+              {retryFailed.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCw className="w-4 h-4 mr-2" />}
+              Retry failed photos
             </Button>
           )}
 

@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Show, useUser, useClerk } from "@clerk/react";
-import { Sparkles, LogOut, User as UserIcon } from "lucide-react";
+import { Sparkles, LogOut, User as UserIcon, Settings } from "lucide-react";
 import { useGetMyCredits } from "@workspace/api-client-react";
 import { useState } from "react";
 import { BuyCreditsModal } from "./buy-credits-modal";
@@ -59,6 +59,14 @@ function UserMenu() {
                 </div>
               )}
             </div>
+            <Link
+              href="/app/account"
+              onClick={() => setOpen(false)}
+              className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
+              data-testid="link-account"
+            >
+              <Settings className="w-4 h-4" /> Account & credits
+            </Link>
             <button
               type="button"
               onClick={() => signOut()}

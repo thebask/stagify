@@ -83,6 +83,46 @@ export const CreateCreditCheckoutResponse = zod.object({
 });
 
 /**
+ * @summary Recent credit transactions for the current user
+ */
+export const listCreditTransactionsQueryLimitMax = 500;
+
+export const ListCreditTransactionsQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listCreditTransactionsQueryLimitMax)
+    .optional(),
+});
+
+export const ListCreditTransactionsResponseItem = zod.object({
+  id: zod.number(),
+  delta: zod.number(),
+  reason: zod.string(),
+  stripeSessionId: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListCreditTransactionsResponse = zod.array(
+  ListCreditTransactionsResponseItem,
+);
+
+/**
+ * @summary Download a JSON export of the user's data (GDPR)
+ */
+export const ExportAccountResponse = zod.object({}).passthrough();
+
+/**
+ * @summary Reset all failed photos in a job back to "uploaded" so they can be re-processed
+ */
+export const RetryFailedPhotosParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const RetryFailedPhotosResponse = zod.object({
+  retried: zod.array(zod.number()),
+});
+
+/**
  * @summary List all staging jobs
  */
 export const ListJobsResponseItem = zod.object({
