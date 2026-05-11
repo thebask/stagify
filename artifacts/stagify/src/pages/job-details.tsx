@@ -379,7 +379,7 @@ export function JobDetails() {
             className="hidden"
             onChange={(e) => handleAddFiles(e.target.files)}
           />
-          {canMutatePhotos && !isFinalsReady && (
+          {canMutatePhotos && (
             <Button
               variant="outline"
               size="lg"
@@ -829,7 +829,7 @@ export function JobDetails() {
             </div>
           )}
 
-        {canMutatePhotos && !isFinalsReady && (
+        {canMutatePhotos && (
           <div
             role="button"
             tabIndex={0}
@@ -865,16 +865,7 @@ export function JobDetails() {
               dragDepthRef.current = 0;
               setIsDragging(false);
               if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                const slots = Math.max(0, 10 - job.photos.length);
                 const dropped = Array.from(e.dataTransfer.files);
-                if (dropped.length > slots) {
-                  toast({
-                    variant: "destructive",
-                    title: "Too many photos",
-                    description: `Only ${slots} more photos fit in this project (10 max). Drop fewer photos.`,
-                  });
-                  return;
-                }
                 const dt = new DataTransfer();
                 dropped.forEach((f) => dt.items.add(f));
                 handleAddFiles(dt.files);
