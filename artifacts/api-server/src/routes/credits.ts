@@ -90,6 +90,12 @@ router.post("/credits/checkout", async (req: Request, res: Response) => {
     },
     success_url: `${base}${appBase}/app?checkout=success`,
     cancel_url: `${base}${appBase}/app?checkout=cancel`,
+    consent_collection: { terms_of_service: "required" },
+    custom_text: {
+      terms_of_service_acceptance: {
+        message: `By purchasing, you agree to the [Stagify Terms of Service](${base}${appBase}/terms) and acknowledge the [Privacy Policy](${base}${appBase}/privacy).`,
+      },
+    },
   });
 
   res.json({ url: session.url });

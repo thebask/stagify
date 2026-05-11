@@ -375,9 +375,9 @@ function Footer() {
         <div>
           <div className="font-medium mb-3">Legal</div>
           <ul className="space-y-2 text-muted-foreground">
-            <li>Terms</li>
-            <li>Privacy</li>
-            <li>Cookies</li>
+            <li><Link href="/terms" className="hover:text-foreground">Terms of Service</Link></li>
+            <li><Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link></li>
+            <li><Link href="/cookies" className="hover:text-foreground">Cookie Policy</Link></li>
           </ul>
         </div>
       </div>

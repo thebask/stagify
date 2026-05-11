@@ -75,6 +75,23 @@ with a "Virtually staged photo" disclosure watermark.
 
 _Populate as you build — explicit user instructions worth remembering across sessions._
 
+## Operations & monitoring
+
+- **Sentry** (optional): set `SENTRY_DSN` (api-server) and `VITE_SENTRY_DSN`
+  (frontend). Both no-op when unset. The api-server SDK is dynamic-imported
+  and externalised in `build.mjs` so the bundle stays lean.
+- **PostHog analytics** (optional, consent-gated): set `VITE_POSTHOG_KEY` and
+  optionally `VITE_POSTHOG_HOST` (default `https://us.i.posthog.com`). Events
+  fire only after the user accepts the cookie banner.
+  Tracked events: `signed_in`, `render_started`, `purchase_completed`.
+- **Per-user rate limit**: `MAX_INFLIGHT_PER_USER = 6` enforced in
+  `middlewares/rateLimit.ts` by counting `photos.status IN (analyzing,finalizing)`
+  joined to `jobs.userId`. Returns HTTP 429 when exceeded.
+- **Stripe ToS link**: checkout uses `consent_collection.terms_of_service: "required"`.
+  This **requires** that you set a Terms of Service URL in the Stripe Dashboard
+  (Settings → Public details → Terms of service). If unset, checkout creation
+  returns a 400. Suggested URL: `https://<your-domain>/stagify/terms`.
+
 ## Gotchas
 
 - After editing `lib/api-spec/openapi.yaml`: run `pnpm --filter @workspace/api-spec run codegen`,

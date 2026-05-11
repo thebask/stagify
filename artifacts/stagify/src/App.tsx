@@ -11,7 +11,10 @@ import { Home } from "@/pages/home";
 import { NewJob } from "@/pages/new-job";
 import { JobDetails } from "@/pages/job-details";
 import { Account } from "@/pages/account";
+import { PrivacyPolicy, TermsOfService, CookiePolicy } from "@/pages/legal";
 import { Landing, BlogPlaceholder } from "@/pages/landing";
+import { CookieBanner } from "@/components/cookie-banner";
+import { identifyUser, resetAnalytics, track } from "@/lib/analytics";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -139,7 +142,17 @@ function ClerkQueryCacheInvalidator() {
   useEffect(() => {
     const off = addListener(({ user }) => {
       const id = user?.id ?? null;
-      if (prev.current !== undefined && prev.current !== id) qc.clear();
+      if (prev.current !== undefined && prev.current !== id) {
+        qc.clear();
+        if (id) {
+          identifyUser(id, user?.primaryEmailAddress?.emailAddress);
+          if (prev.current === null) track("signed_in");
+        } else {
+          resetAnalytics();
+        }
+      } else if (id && prev.current === undefined) {
+        identifyUser(id, user?.primaryEmailAddress?.emailAddress);
+      }
       prev.current = id;
     });
     return off;
@@ -174,6 +187,9 @@ function Router() {
           <Account />
         </Protected>
       </Route>
+      <Route path="/privacy" component={PrivacyPolicy} />
+      <Route path="/terms" component={TermsOfService} />
+      <Route path="/cookies" component={CookiePolicy} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -196,6 +212,7 @@ function ClerkProviderWithRoutes() {
         <TooltipProvider>
           <Router />
           <Toaster />
+          <CookieBanner />
         </TooltipProvider>
       </QueryClientProvider>
     </ClerkProvider>

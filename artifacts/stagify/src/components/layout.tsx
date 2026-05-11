@@ -129,8 +129,15 @@ export function Layout({ children }: LayoutProps) {
         {children}
       </main>
       <footer className="py-8 border-t bg-muted/30">
-        <div className="container mx-auto px-6 text-center text-sm text-muted-foreground">
-          &copy; {new Date().getFullYear()} Stagify. All rights reserved.
+        <div className="container mx-auto px-6 text-center text-sm text-muted-foreground space-y-2">
+          <div className="flex items-center justify-center gap-4 text-xs">
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            <span>·</span>
+            <Link href="/cookies" className="hover:text-foreground">Cookies</Link>
+          </div>
+          <div>&copy; {new Date().getFullYear()} Stagify. All rights reserved.</div>
         </div>
       </footer>
       <BuyCreditsModal open={buyOpen} onClose={() => setBuyOpen(false)} />

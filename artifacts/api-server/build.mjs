@@ -28,6 +28,16 @@ async function buildAll() {
     // - uses native modules and loads them dynamically (e.g. sharp)
     // - use path traversal to read files (e.g. @google-cloud/secret-manager loads sibling .proto files)
     external: [
+      "@sentry/node",
+      "@opentelemetry/api",
+      "@opentelemetry/core",
+      "@opentelemetry/instrumentation",
+      "@opentelemetry/instrumentation-*",
+      "@opentelemetry/resources",
+      "@opentelemetry/sdk-*",
+      "@opentelemetry/semantic-conventions",
+      "import-in-the-middle",
+      "require-in-the-middle",
       "*.node",
       "sharp",
       "better-sqlite3",

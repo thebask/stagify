@@ -299,6 +299,7 @@ export function JobDetails() {
     try {
       await generatePreviews.mutateAsync({ id: jobId });
       queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      void import("@/lib/analytics").then((m) => m.track("render_started", { jobId, photos: job?.photos.length ?? 0 }));
       toast({ title: "Analysis started", description: "Our AI is processing your photos." });
     } catch (e) {
       toast({ variant: "destructive", title: "Error", description: "Could not start generation." });

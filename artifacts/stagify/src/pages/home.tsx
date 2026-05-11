@@ -3,16 +3,34 @@ import { useListJobs, useDeleteJob, getListJobsQueryKey } from "@workspace/api-c
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { format } from "date-fns";
+import { useEffect } from "react";
 import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2, UploadCloud, Wand2, Download, Sparkles } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 
 export function Home() {
   const { data: jobs, isLoading, isError } = useListJobs();
   const deleteJob = useDeleteJob();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") === "success") {
+      track("purchase_completed");
+      toast({ title: "Payment received", description: "Your credits have been added." });
+      params.delete("checkout");
+      const qs = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (qs ? `?${qs}` : ""));
+    } else if (params.get("checkout") === "cancel") {
+      toast({ title: "Checkout cancelled", description: "No charge was made." });
+      params.delete("checkout");
+      const qs = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (qs ? `?${qs}` : ""));
+    }
+  }, [toast]);
 
   const handleDelete = async (e: React.MouseEvent, id: number, name: string) => {
     e.preventDefault();
