@@ -7,6 +7,8 @@
  */
 
 export * from "./addPhotoBody";
+export * from "./adminGrantCreditsBody";
+export * from "./adminGrantCreditsResult";
 export * from "./adminOverview";
 export * from "./adminPaymentRow";
 export * from "./adminUsageDay";

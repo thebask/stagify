@@ -173,6 +173,22 @@ export interface AdminUsageDay {
   revenueCents: number;
 }
 
+export interface AdminGrantCreditsBody {
+  /**
+   * @minimum 1
+   * @maximum 10000
+   */
+  amount: number;
+  /** @maxLength 80 */
+  note?: string;
+}
+
+export interface AdminGrantCreditsResult {
+  userId: string;
+  credits: number;
+  granted: number;
+}
+
 export interface AdminPaymentRow {
   id: number;
   userId: string;

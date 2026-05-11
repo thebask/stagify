@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import beforeKitchen from "@assets/5840e605-f0c3-4aa3-ac3a-34611cb93c3f_1778203891105.avif";
 import afterKitchen from "@assets/a5eb5b06-1690-4482-9721-72d48eed2e62_1778203869616.png";
+import { paymentsEnabled, betaContactEmail } from "@/lib/payments";
 
 const basePath = import.meta.env.BASE_URL;
 
@@ -31,12 +32,14 @@ function Header() {
           >
             How it works
           </a>
-          <a
-            href="#pricing"
-            className="hidden md:inline text-sm text-muted-foreground hover:text-foreground"
-          >
-            Pricing
-          </a>
+          {paymentsEnabled && (
+            <a
+              href="#pricing"
+              className="hidden md:inline text-sm text-muted-foreground hover:text-foreground"
+            >
+              Pricing
+            </a>
+          )}
           <a
             href="#faq"
             className="hidden md:inline text-sm text-muted-foreground hover:text-foreground"
@@ -190,6 +193,31 @@ function ForWho() {
             <p className="text-sm text-muted-foreground">{it.body}</p>
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+function BetaNotice() {
+  return (
+    <section id="pricing" className="bg-muted/30 py-24">
+      <div className="container mx-auto px-6 max-w-3xl text-center">
+        <div className="inline-block px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium uppercase tracking-wider mb-4">
+          Private beta
+        </div>
+        <h2 className="font-serif text-4xl md:text-5xl mb-4">Free during the beta</h2>
+        <p className="text-muted-foreground mb-6">
+          Stagify is currently invite-only. Every new account gets free credits to test the full workflow.
+          No credit card required, no commitment.
+        </p>
+        {betaContactEmail && (
+          <a
+            href={`mailto:${betaContactEmail}?subject=Stagify%20beta%20access`}
+            className="inline-block bg-primary text-primary-foreground px-6 py-3 rounded-md text-sm font-medium hover:bg-primary/90"
+          >
+            Request beta access
+          </a>
+        )}
       </div>
     </section>
   );
@@ -403,7 +431,7 @@ export function Landing() {
       <BeforeAfter />
       <HowItWorks />
       <ForWho />
-      <Pricing />
+      {paymentsEnabled ? <Pricing /> : <BetaNotice />}
       <Testimonials />
       <Faq />
       <CTA />

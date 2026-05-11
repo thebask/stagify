@@ -2,8 +2,9 @@ import {
   useListCreditPacks,
   useCreateCreditCheckout,
 } from "@workspace/api-client-react";
-import { Sparkles, X } from "lucide-react";
+import { Sparkles, X, Mail } from "lucide-react";
 import { useState } from "react";
+import { paymentsEnabled, betaContactEmail } from "@/lib/payments";
 
 interface Props {
   open: boolean;
@@ -11,11 +12,44 @@ interface Props {
 }
 
 export function BuyCreditsModal({ open, onClose }: Props) {
+  if (!open) return null;
+  if (!paymentsEnabled) {
+    return (
+      <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+        <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="flex items-center justify-between p-6 border-b">
+            <h2 className="font-serif text-2xl">Private beta</h2>
+            <button type="button" onClick={onClose} className="p-2 hover:bg-accent rounded-md" aria-label="Close">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="p-6 space-y-4 text-sm">
+            <p>
+              Stagify is currently in private beta. Credit purchases are not available yet.
+            </p>
+            <p className="text-muted-foreground">
+              Need more credits to keep testing? Contact us and we'll top up your account manually.
+            </p>
+            {betaContactEmail && (
+              <a
+                href={`mailto:${betaContactEmail}?subject=Stagify%20beta%20-%20more%20credits`}
+                className="inline-flex items-center gap-2 bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium hover:bg-primary/90"
+              >
+                <Mail className="w-4 h-4" /> Request more credits
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return <BuyCreditsModalInner onClose={onClose} />;
+}
+
+function BuyCreditsModalInner({ onClose }: { onClose: () => void }) {
   const { data: packs, isLoading } = useListCreditPacks();
   const checkout = useCreateCreditCheckout();
   const [loadingPack, setLoadingPack] = useState<string | null>(null);
-
-  if (!open) return null;
 
   const handleBuy = async (packId: string) => {
     setLoadingPack(packId);

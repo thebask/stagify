@@ -164,6 +164,28 @@ export const AdminGetUsageResponseItem = zod.object({
 export const AdminGetUsageResponse = zod.array(AdminGetUsageResponseItem);
 
 /**
+ * @summary Grant free credits to a user (admin only)
+ */
+export const AdminGrantCreditsParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const adminGrantCreditsBodyAmountMax = 10000;
+
+export const adminGrantCreditsBodyNoteMax = 80;
+
+export const AdminGrantCreditsBody = zod.object({
+  amount: zod.number().min(1).max(adminGrantCreditsBodyAmountMax),
+  note: zod.string().max(adminGrantCreditsBodyNoteMax).optional(),
+});
+
+export const AdminGrantCreditsResponse = zod.object({
+  userId: zod.string(),
+  credits: zod.number(),
+  granted: zod.number(),
+});
+
+/**
  * @summary Recent purchases (admin only)
  */
 export const AdminListPaymentsResponseItem = zod.object({

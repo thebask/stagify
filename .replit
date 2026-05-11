@@ -44,3 +44,5 @@ channel = "stable-25_05"
 [userenv.shared]
 STAGIFY_IMAGE_MODEL = "gpt-image-2"
 ADMIN_EMAILS = "albertomattiello@gmail.com"
+VITE_PAYMENTS_ENABLED = "false"
+VITE_BETA_CONTACT_EMAIL = "albertomattiello@gmail.com"

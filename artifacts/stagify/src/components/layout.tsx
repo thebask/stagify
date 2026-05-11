@@ -4,6 +4,7 @@ import { Sparkles, LogOut, User as UserIcon, Settings, Shield } from "lucide-rea
 import { useGetMyCredits } from "@workspace/api-client-react";
 import { useState } from "react";
 import { BuyCreditsModal } from "./buy-credits-modal";
+import { paymentsEnabled } from "@/lib/payments";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -12,19 +13,20 @@ interface LayoutProps {
 function CreditsBadge({ onBuy }: { onBuy: () => void }) {
   const { data, isLoading } = useGetMyCredits();
   const credits = data?.credits ?? 0;
+  const interactive = paymentsEnabled;
+  const Comp: "button" | "span" = interactive ? "button" : "span";
   return (
-    <button
-      type="button"
-      onClick={onBuy}
-      className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm hover:bg-accent transition-colors"
+    <Comp
+      {...(interactive ? { type: "button" as const, onClick: onBuy } : {})}
+      className={`inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm transition-colors ${interactive ? "hover:bg-accent cursor-pointer" : ""}`}
       data-testid="badge-credits"
     >
       <Sparkles className="w-4 h-4 text-primary" />
       <span className="font-medium">
         {isLoading ? "—" : credits} {credits === 1 ? "credit" : "credits"}
       </span>
-      <span className="text-xs text-muted-foreground">· Buy more</span>
-    </button>
+      {interactive && <span className="text-xs text-muted-foreground">· Buy more</span>}
+    </Comp>
   );
 }
 

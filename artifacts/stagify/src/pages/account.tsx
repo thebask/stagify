@@ -9,8 +9,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useClerk } from "@clerk/react";
 import { format } from "date-fns";
-import { Sparkles, Download, AlertTriangle, Loader2, ArrowDownCircle, ArrowUpCircle, Gift, ShoppingCart } from "lucide-react";
+import { Sparkles, Download, AlertTriangle, Loader2, ArrowDownCircle, ArrowUpCircle, Gift, ShoppingCart, Mail } from "lucide-react";
 import { BuyCreditsModal } from "@/components/buy-credits-modal";
+import { paymentsEnabled, betaContactEmail } from "@/lib/payments";
 
 const apiBase = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
 
@@ -21,6 +22,7 @@ function reasonLabel(reason: string): { label: string; icon: React.ReactNode } {
   if (reason.startsWith("preview:")) return { label: "Preview generation", icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
   if (reason.startsWith("regenerate:")) return { label: "Preview regeneration", icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
   if (reason.startsWith("final:")) return { label: "HD render", icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
+  if (reason.startsWith("grant:admin")) return { label: "Beta credits (gift)", icon: <Gift className="w-4 h-4 text-primary" /> };
   return { label: reason, icon: <ArrowDownCircle className="w-4 h-4 text-muted-foreground" /> };
 }
 
@@ -94,9 +96,21 @@ export function Account() {
                 <span className="text-lg text-muted-foreground">{balance === 1 ? "credit" : "credits"}</span>
               </div>
             </div>
-            <Button onClick={() => setBuyOpen(true)} size="lg" className="h-12 px-6" data-testid="btn-buy-credits">
-              <ShoppingCart className="w-4 h-4 mr-2" /> Buy more credits
-            </Button>
+            {paymentsEnabled ? (
+              <Button onClick={() => setBuyOpen(true)} size="lg" className="h-12 px-6" data-testid="btn-buy-credits">
+                <ShoppingCart className="w-4 h-4 mr-2" /> Buy more credits
+              </Button>
+            ) : betaContactEmail ? (
+              <a
+                href={`mailto:${betaContactEmail}?subject=Stagify%20beta%20-%20more%20credits`}
+                className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-md border bg-background text-sm font-medium hover:bg-accent"
+                data-testid="link-request-credits"
+              >
+                <Mail className="w-4 h-4" /> Need more? Contact us
+              </a>
+            ) : (
+              <span className="text-sm text-muted-foreground">Private beta · contact admin for more credits</span>
+            )}
           </div>
         </section>
 

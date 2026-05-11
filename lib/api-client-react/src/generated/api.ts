@@ -18,6 +18,8 @@ import type {
 
 import type {
   AddPhotoBody,
+  AdminGrantCreditsBody,
+  AdminGrantCreditsResult,
   AdminOverview,
   AdminPaymentRow,
   AdminUsageDay,
@@ -1107,6 +1109,93 @@ export function useAdminGetUsage<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Grant free credits to a user (admin only)
+ */
+export const getAdminGrantCreditsUrl = (id: string) => {
+  return `/api/admin/users/${id}/grant-credits`;
+};
+
+export const adminGrantCredits = async (
+  id: string,
+  adminGrantCreditsBody: AdminGrantCreditsBody,
+  options?: RequestInit,
+): Promise<AdminGrantCreditsResult> => {
+  return customFetch<AdminGrantCreditsResult>(getAdminGrantCreditsUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminGrantCreditsBody),
+  });
+};
+
+export const getAdminGrantCreditsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminGrantCredits>>,
+    TError,
+    { id: string; data: BodyType<AdminGrantCreditsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminGrantCredits>>,
+  TError,
+  { id: string; data: BodyType<AdminGrantCreditsBody> },
+  TContext
+> => {
+  const mutationKey = ["adminGrantCredits"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminGrantCredits>>,
+    { id: string; data: BodyType<AdminGrantCreditsBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return adminGrantCredits(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminGrantCreditsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminGrantCredits>>
+>;
+export type AdminGrantCreditsMutationBody = BodyType<AdminGrantCreditsBody>;
+export type AdminGrantCreditsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Grant free credits to a user (admin only)
+ */
+export const useAdminGrantCredits = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminGrantCredits>>,
+    TError,
+    { id: string; data: BodyType<AdminGrantCreditsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminGrantCredits>>,
+  TError,
+  { id: string; data: BodyType<AdminGrantCreditsBody> },
+  TContext
+> => {
+  return useMutation(getAdminGrantCreditsMutationOptions(options));
+};
 
 /**
  * @summary Recent purchases (admin only)

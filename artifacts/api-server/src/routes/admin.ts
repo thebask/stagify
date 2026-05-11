@@ -1,7 +1,8 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { sql, eq } from "drizzle-orm";
+import { db, users } from "@workspace/db";
 import { CREDIT_PACKS } from "./credits";
+import { addCredits } from "../lib/credits";
 
 const router: IRouter = Router();
 
@@ -307,6 +308,30 @@ router.get("/admin/payments", async (_req: Request, res: Response) => {
       };
     }),
   );
+});
+
+router.post("/admin/users/:id/grant-credits", async (req: Request, res: Response) => {
+  const targetId = req.params["id"] as string | undefined;
+  if (!targetId || typeof targetId !== "string") {
+    res.status(400).json({ error: "Missing user id" });
+    return;
+  }
+  const body = req.body as { amount?: unknown; note?: unknown };
+  const amount = Number(body.amount);
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 10000) {
+    res.status(400).json({ error: "amount must be a positive integer <= 10000" });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const note = typeof body.note === "string" ? body.note.slice(0, 80).replace(/[^\w\s.,!?-]/g, "") : "";
+  const reason = note ? `grant:admin:${note}` : "grant:admin";
+  await addCredits(targetId, amount, reason);
+  const [updated] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  res.json({ userId: targetId, credits: updated?.credits ?? 0, granted: amount });
 });
 
 export default router;

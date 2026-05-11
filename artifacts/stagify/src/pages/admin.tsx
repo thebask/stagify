@@ -6,8 +6,12 @@ import {
   useAdminListUsers,
   useAdminGetUsage,
   useAdminListPayments,
+  useAdminGrantCredits,
+  getAdminListUsersQueryKey,
 } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import {
   Users as UsersIcon,
@@ -19,6 +23,8 @@ import {
   Calendar,
   CreditCard,
   Shield,
+  Gift,
+  X,
 } from "lucide-react";
 
 const cents = (c: number) =>
@@ -174,6 +180,7 @@ function UsersTab() {
   const { data, isLoading } = useAdminListUsers();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("engagementScore");
+  const [grantTarget, setGrantTarget] = useState<{ id: string; email: string | null } | null>(null);
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -233,6 +240,7 @@ function UsersTab() {
               <th className="px-4 py-3 font-medium text-right">Spent</th>
               <th className="px-4 py-3 font-medium text-right">Score</th>
               <th className="px-4 py-3 font-medium">Last activity</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -256,17 +264,129 @@ function UsersTab() {
                 <td className="px-4 py-3 text-muted-foreground text-xs">
                   {u.lastActivityAt ? format(new Date(u.lastActivityAt), "MMM d, HH:mm") : "—"}
                 </td>
+                <td className="px-4 py-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => setGrantTarget({ id: u.id, email: u.email ?? null })}
+                    className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border hover:bg-accent"
+                    data-testid={`btn-grant-${u.id}`}
+                  >
+                    <Gift className="w-3 h-3" /> Credits
+                  </button>
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={10} className="px-4 py-8 text-center text-muted-foreground">
                   No users match this search.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+      </div>
+      {grantTarget && (
+        <GrantCreditsModal
+          target={grantTarget}
+          onClose={() => setGrantTarget(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function GrantCreditsModal({
+  target,
+  onClose,
+}: {
+  target: { id: string; email: string | null };
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState(20);
+  const [note, setNote] = useState("");
+  const grant = useAdminGrantCredits();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+
+  const submit = async () => {
+    try {
+      const res = await grant.mutateAsync({
+        id: target.id,
+        data: { amount, note: note || undefined },
+      });
+      toast({
+        title: "Credits granted",
+        description: `${res.granted} credits added. New balance: ${res.credits}.`,
+      });
+      await qc.invalidateQueries({ queryKey: getAdminListUsersQueryKey() });
+      onClose();
+    } catch {
+      toast({ variant: "destructive", title: "Grant failed", description: "Please try again." });
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="flex items-center justify-between p-5 border-b">
+          <h3 className="font-serif text-xl">Grant credits</h3>
+          <button type="button" onClick={onClose} className="p-1.5 hover:bg-accent rounded-md" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5 space-y-4 text-sm">
+          <div>
+            <div className="text-muted-foreground">Recipient</div>
+            <div className="font-medium">{target.email ?? "—"}</div>
+            <div className="text-xs text-muted-foreground truncate">{target.id}</div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Amount (credits)</label>
+            <input
+              type="number"
+              min={1}
+              max={10000}
+              value={amount}
+              onChange={(e) => setAmount(Math.max(1, Math.min(10000, Number(e.target.value) || 0)))}
+              className="w-full px-3 py-2 border rounded-md bg-background"
+              data-testid="input-grant-amount"
+            />
+            <div className="text-xs text-muted-foreground mt-1">
+              ≈ {Math.floor(amount / 4)} complete photos
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Note (optional)</label>
+            <input
+              type="text"
+              value={note}
+              maxLength={80}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. beta tester top-up"
+              className="w-full px-3 py-2 border rounded-md bg-background"
+              data-testid="input-grant-note"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm rounded-md hover:bg-accent"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={grant.isPending || amount <= 0}
+              className="px-4 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+              data-testid="btn-grant-confirm"
+            >
+              {grant.isPending ? "Granting…" : "Grant credits"}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
