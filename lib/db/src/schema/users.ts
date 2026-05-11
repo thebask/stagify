@@ -18,7 +18,9 @@ export const creditTransactions = pgTable(
   "credit_transactions",
   {
     id: serial("id").primaryKey(),
-    userId: text("user_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     delta: integer("delta").notNull(),
     reason: text("reason").notNull(),
     stripeSessionId: text("stripe_session_id"),

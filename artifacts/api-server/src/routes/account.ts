@@ -61,7 +61,7 @@ router.delete("/account", async (req: Request, res: Response) => {
     ? await db.select().from(photos).where(inArray(photos.jobId, jobIds))
     : [];
 
-  // Best-effort GCS object cleanup
+  // Best-effort GCS object cleanup before DB delete (paths live on photos rows).
   for (const p of userPhotos) {
     for (const path of [p.originalPath, p.previewPath, p.finalPath, ...(p.previousPreviews ?? [])]) {
       if (!path) continue;
@@ -74,12 +74,14 @@ router.delete("/account", async (req: Request, res: Response) => {
     }
   }
 
-  // Cascade delete from DB
-  if (jobIds.length) {
-    await db.delete(jobs).where(eq(jobs.userId, userId));
-  }
-  await db.delete(creditTransactions).where(eq(creditTransactions.userId, userId));
-  await db.delete(users).where(eq(users.id, userId));
+  // Single transactional delete; FK cascades remove jobs, photos and
+  // credit_transactions atomically. Any in-flight background pipeline that
+  // tries to insert credit_transactions or update users afterwards will
+  // fail on FK / no-rows and is swallowed by the per-photo error handler,
+  // so personal data cannot reappear after this returns.
+  await db.transaction(async (tx) => {
+    await tx.delete(users).where(eq(users.id, userId));
+  });
 
   res.status(204).end();
 });

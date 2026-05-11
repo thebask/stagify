@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
 import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
@@ -544,15 +544,13 @@ router.post(
       throw err;
     }
 
-    await db
-      .update(jobs)
-      .set({ status: "analyzing", updatedAt: new Date() })
-      .where(eq(jobs.id, p.jobId));
+    // Atomic claim: only one concurrent caller can flip the photo into
+    // 'analyzing'. Refund the loser to prevent double-charge.
     const history = Array.isArray(p.previousPreviews) ? p.previousPreviews : [];
     const nextHistory = p.previewPath
       ? [...history, p.previewPath].slice(-10)
       : history;
-    await db
+    const claimed = await db
       .update(photos)
       .set({
         status: "analyzing",
@@ -560,7 +558,19 @@ router.post(
         previousPreviews: nextHistory,
         updatedAt: new Date(),
       })
-      .where(eq(photos.id, id));
+      .where(
+        sql`${photos.id} = ${id} AND ${photos.status} NOT IN ('analyzing','finalizing')`,
+      )
+      .returning({ id: photos.id });
+    if (claimed.length === 0) {
+      await refundCredit(userId, `regenerate:${id}:race-refund`);
+      res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
+    await db
+      .update(jobs)
+      .set({ status: "analyzing", updatedAt: new Date() })
+      .where(eq(jobs.id, p.jobId));
     void (async () => {
       try {
         await processPhotoPreview(id, userId);
@@ -703,14 +713,22 @@ router.post(
       throw err;
     }
 
+    // Atomic claim: only one concurrent caller can transition the photo
+    // out of 'uploaded'/'error'. Refund the loser to prevent double-charge.
+    const claimed = await db
+      .update(photos)
+      .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
+      .where(sql`${photos.id} = ${id} AND ${photos.status} IN ('uploaded','error')`)
+      .returning({ id: photos.id });
+    if (claimed.length === 0) {
+      await refundCredit(userId, `preview:${id}:race-refund`);
+      res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
     await db
       .update(jobs)
       .set({ status: "analyzing", updatedAt: new Date() })
       .where(eq(jobs.id, p.jobId));
-    await db
-      .update(photos)
-      .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
-      .where(eq(photos.id, id));
 
     void (async () => {
       try {
