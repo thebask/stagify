@@ -1,4 +1,3 @@
-import { initSentry, attachSentryErrorHandler } from "./lib/sentry";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { db } from "@workspace/db";
@@ -47,8 +46,6 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 async function start() {
-  await initSentry();
-  attachSentryErrorHandler(app);
   await recoverStuckJobs();
   app.listen(port, (err) => {
     if (err) {

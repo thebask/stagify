@@ -86,7 +86,6 @@
     "@clerk/localizations": "^4.6.0",
     "@clerk/react": "^6.6.0",
     "@clerk/themes": "^2.4.57",
-    "@sentry/react": "^10.52.0",
     "posthog-js": "^1.372.10"
   }
 }

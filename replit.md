@@ -77,9 +77,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Operations & monitoring
 
-- **Sentry** (optional): set `SENTRY_DSN` (api-server) and `VITE_SENTRY_DSN`
-  (frontend). Both no-op when unset. The api-server SDK is dynamic-imported
-  and externalised in `build.mjs` so the bundle stays lean.
+- **Errors**: structured pino logs only (no Sentry by design — keeps bundle
+  lean and avoids extra signup). Add a hosted log/error service later if
+  traffic grows.
 - **PostHog analytics** (optional, consent-gated): set `VITE_POSTHOG_KEY` and
   optionally `VITE_POSTHOG_HOST` (default `https://us.i.posthog.com`). Events
   fire only after the user accepts the cookie banner.
