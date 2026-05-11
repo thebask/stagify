@@ -351,7 +351,7 @@ export function JobDetails() {
   const isProcessing = isAnalyzing || isFinalizing;
   const canMutatePhotos = !isProcessing;
 
-  const photoLimitReached = job.photos.length >= 10;
+  const photoLimitReached = false;
 
   return (
     <Layout>
@@ -476,7 +476,12 @@ export function JobDetails() {
       )}
 
       <div className="flex flex-col gap-10">
-        {job.photos.map((photo, idx) => {
+        {(() => {
+          const sorted = [...job.photos].sort((a, b) => b.id - a.id);
+          const RECENT_COUNT = 10;
+          const recent = sorted.slice(0, RECENT_COUNT);
+          const older = sorted.slice(RECENT_COUNT);
+          const renderCard = (photo: typeof job.photos[number], idx: number) => {
           const hasComparison = !!photo.previewPath;
           const afterPath = photo.finalPath ?? photo.previewPath;
           const downloadablePath = photo.finalPath ?? (photo.approved === 1 ? photo.previewPath : null);
@@ -759,7 +764,46 @@ export function JobDetails() {
               </div>
             </div>
           );
-        })}
+          };
+          return (
+            <>
+              {recent.map((photo, idx) => renderCard(photo, idx))}
+              {older.length > 0 && (
+                <details className="group rounded-2xl border bg-muted/20 overflow-hidden" data-testid="older-photos-section">
+                  <summary className="cursor-pointer list-none px-6 py-4 flex items-center justify-between hover:bg-muted/40 transition-colors">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary">
+                        <ChevronRight className="w-4 h-4 transition-transform group-open:rotate-90" />
+                      </span>
+                      <div>
+                        <p className="font-serif text-lg text-foreground">
+                          {older.length} older photo{older.length === 1 ? "" : "s"}
+                        </p>
+                        <p className="text-xs text-muted-foreground">Click to expand and view all earlier photos in this project.</p>
+                      </div>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-2">
+                      {older.slice(0, 6).map((p) => {
+                        const thumb = p.finalPath ?? p.previewPath ?? p.originalPath;
+                        return (
+                          <div key={p.id} className="w-10 h-10 rounded-md overflow-hidden border bg-muted shrink-0">
+                            <img src={getImageUrl(thumb)} alt="" className="w-full h-full object-cover" />
+                          </div>
+                        );
+                      })}
+                      {older.length > 6 && (
+                        <span className="text-xs text-muted-foreground font-medium ml-1">+{older.length - 6}</span>
+                      )}
+                    </div>
+                  </summary>
+                  <div className="border-t bg-background/50 p-6 flex flex-col gap-10">
+                    {older.map((photo, idx) => renderCard(photo, recent.length + idx))}
+                  </div>
+                </details>
+              )}
+            </>
+          );
+        })()}
 
         {canMutatePhotos &&
           job.photos.some((p) => p.status === "uploaded" || p.status === "error") && (

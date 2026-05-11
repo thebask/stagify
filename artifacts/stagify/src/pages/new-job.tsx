@@ -82,15 +82,6 @@ export function NewJob() {
       });
     }
 
-    if (files.length + validFiles.length > 10) {
-      toast({
-        variant: "destructive",
-        title: "Limit exceeded",
-        description: "You can upload up to 10 photos per project.",
-      });
-      return;
-    }
-
     const newUploads = validFiles.map(file => ({
       id: Math.random().toString(36).substring(7),
       file,
@@ -197,7 +188,7 @@ export function NewJob() {
           </div>
 
           <div className="space-y-4">
-            <Label className="text-lg font-serif font-normal">Room photos (max 10)</Label>
+            <Label className="text-lg font-serif font-normal">Room photos</Label>
             <p className="text-muted-foreground text-sm">Upload photos of empty or cluttered rooms. You'll get the best results with well-lit rooms and landscape framing.</p>
             
             <div 
