@@ -169,9 +169,14 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
     ? `These specific elements MUST appear as perfectly horizontal lines in the output (parallel to the top and bottom edges of the image, zero slant): ${horizontals.map((s) => `"${s}"`).join("; ")}. If any of these is slanted in your output, the result is wrong and must be redone.`
     : "";
 
+  const outdoorHorizonLine = v.isOutdoor
+    ? `OUTDOOR HORIZON RULE (non-negotiable for this photo): this is an outdoor scene, so the horizon line — wherever sky meets sea, ground, mountains, treetops, distant rooflines, or the far edge of the terrace/pool — MUST be perfectly horizontal in the output, parallel to the top and bottom edges of the image, with absolutely zero slant. Even half a degree of tilt on the horizon ruins a real-estate exterior photo. Whatever you have to do (counter-rotate the whole frame, re-crop, rectify perspective), the final horizon must be dead level. If the source horizon is tilted, fix it; do not preserve the tilt.`
+    : "";
+
   const perspectiveLine = [
     `PERSPECTIVE AND GEOMETRY RECTIFICATION (highest priority — apply this BEFORE anything else):`,
     tiltDiagnosis,
+    outdoorHorizonLine,
     verticalsLine,
     horizontalsLine,
     `General rule: rectify the image as a professional architectural photographer would in post (tilt-shift / lens-correction style). Every vertical edge in the scene (building corners, walls, window/door frames, columns, posts, furniture legs, railings) must be perfectly vertical. Every horizontal architectural edge (rooflines, balconies, baseboards, countertops, horizon, sea/ground line) must be perfectly horizontal. No leaning buildings. No slanted horizon. No keystone convergence. Same scene, same content, same composition — just professionally leveled. "Preserve architecture exactly" refers to SHAPE, MATERIALS, COUNT and POSITION of architectural elements; it does NOT mean preserve the tilted camera angle of the source. Original notes from analysis: ${v.perspectiveIssues}.`,
