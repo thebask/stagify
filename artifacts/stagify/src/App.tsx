@@ -15,6 +15,7 @@ import { Admin } from "@/pages/admin";
 import { PrivacyPolicy, TermsOfService, CookiePolicy } from "@/pages/legal";
 import { Landing, BlogPlaceholder } from "@/pages/landing";
 import { CookieBanner } from "@/components/cookie-banner";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { identifyUser, resetAnalytics, track } from "@/lib/analytics";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -227,9 +228,11 @@ function ClerkProviderWithRoutes() {
 
 function App() {
   return (
-    <WouterRouter base={basePath}>
-      <ClerkProviderWithRoutes />
-    </WouterRouter>
+    <ErrorBoundary>
+      <WouterRouter base={basePath}>
+        <ClerkProviderWithRoutes />
+      </WouterRouter>
+    </ErrorBoundary>
   );
 }
 

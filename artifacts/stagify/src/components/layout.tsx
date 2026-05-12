@@ -18,14 +18,17 @@ function CreditsBadge({ onBuy }: { onBuy: () => void }) {
   return (
     <Comp
       {...(interactive ? { type: "button" as const, onClick: onBuy } : {})}
-      className={`inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm transition-colors ${interactive ? "hover:bg-accent cursor-pointer" : ""}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 sm:px-3 py-1.5 text-sm transition-colors ${interactive ? "hover:bg-accent cursor-pointer" : ""}`}
       data-testid="badge-credits"
     >
       <Sparkles className="w-4 h-4 text-primary" />
       <span className="font-medium">
-        {isLoading ? "—" : credits} {credits === 1 ? "credit" : "credits"}
+        {isLoading ? "—" : credits}
       </span>
-      {interactive && <span className="text-xs text-muted-foreground">· Buy more</span>}
+      <span className="hidden sm:inline font-medium">
+        {credits === 1 ? "credit" : "credits"}
+      </span>
+      {interactive && <span className="hidden md:inline text-xs text-muted-foreground">· Buy more</span>}
     </Comp>
   );
 }
@@ -100,28 +103,29 @@ export function Layout({ children }: LayoutProps) {
   return (
     <div className="min-h-[100dvh] flex flex-col w-full bg-background selection:bg-primary selection:text-primary-foreground">
       <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-sm">
-        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="container mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link
             href="/app"
-            className="font-serif text-2xl tracking-tight text-primary transition-opacity hover:opacity-80"
+            className="font-serif text-2xl tracking-tight text-primary transition-opacity hover:opacity-80 shrink-0"
             data-testid="link-home"
           >
             Stagify
           </Link>
-          <nav className="flex items-center space-x-4">
+          <nav className="flex items-center gap-2 sm:gap-4">
             <Link
               href="/app"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="hidden md:inline text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
               data-testid="link-dashboard"
             >
               Your projects
             </Link>
             <Link
               href="/app/jobs/new"
-              className="text-sm font-medium bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 transition-colors"
+              className="text-sm font-medium bg-primary text-primary-foreground px-3 sm:px-4 py-2 rounded-md hover:bg-primary/90 transition-colors whitespace-nowrap"
               data-testid="link-new-job"
             >
-              New project
+              <span className="hidden sm:inline">New project</span>
+              <span className="sm:hidden">New</span>
             </Link>
             <Show when="signed-in">
               <CreditsBadge onBuy={() => setBuyOpen(true)} />
@@ -138,7 +142,7 @@ export function Layout({ children }: LayoutProps) {
           </nav>
         </div>
       </header>
-      <main className="flex-1 container mx-auto px-6 py-12 flex flex-col">
+      <main className="flex-1 container mx-auto px-4 sm:px-6 py-8 md:py-12 flex flex-col">
         {children}
       </main>
       <footer className="py-8 border-t bg-muted/30">

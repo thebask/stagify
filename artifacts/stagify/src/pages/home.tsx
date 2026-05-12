@@ -3,18 +3,22 @@ import { useListJobs, useDeleteJob, getListJobsQueryKey } from "@workspace/api-c
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { format } from "date-fns";
-import { useEffect } from "react";
-import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2, UploadCloud, Wand2, Download, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2, UploadCloud, Wand2, Download, Sparkles, Eye } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { track } from "@/lib/analytics";
+import { OnboardingTour } from "@/components/onboarding-tour";
+import { DemoModal } from "@/components/demo-modal";
 
 export function Home() {
   const { data: jobs, isLoading, isError } = useListJobs();
   const deleteJob = useDeleteJob();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [demoOpen, setDemoOpen] = useState(false);
+  const isFirstVisit = !isLoading && (!jobs || jobs.length === 0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -65,7 +69,9 @@ export function Home() {
 
   return (
     <Layout>
-      <div className="flex items-end justify-between mb-12">
+      <OnboardingTour enabled={isFirstVisit} />
+      <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} />
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-12">
         <div>
           <h1 className="text-4xl mb-2 text-foreground">Your projects</h1>
           <p className="text-muted-foreground font-sans">Manage your listing photos and create new staged versions.</p>
@@ -118,12 +124,14 @@ export function Home() {
                 >
                   <Plus className="w-4 h-4" /> Create your first project
                 </Link>
-                <a
-                  href="/stagify/#how-it-works"
+                <button
+                  type="button"
+                  onClick={() => setDemoOpen(true)}
                   className="inline-flex items-center gap-2 rounded-md border bg-white hover:bg-accent transition-colors h-12 px-6 font-medium text-foreground"
+                  data-testid="button-view-demo"
                 >
-                  See how it works
-                </a>
+                  <Eye className="w-4 h-4" /> View demo room
+                </button>
               </div>
             </div>
           </div>
