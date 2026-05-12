@@ -250,7 +250,21 @@ export function NewJob() {
           <div className="space-y-4">
             <Label className="text-lg font-serif font-normal">Room photos</Label>
             <p className="text-muted-foreground text-sm">Upload photos of empty or cluttered rooms. You'll get the best results with well-lit rooms and landscape framing.</p>
-            
+
+            <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground/80">
+              <div className="font-medium text-foreground mb-1.5 flex items-center gap-2">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary" />
+                For best MLS-ready results
+              </div>
+              <ul className="space-y-1 text-xs leading-relaxed list-disc pl-5 marker:text-primary">
+                <li><strong>Landscape</strong> orientation, 3:2 or 4:3 aspect ratio</li>
+                <li><strong>High resolution</strong> — at least 2048&nbsp;px wide (2500–4000&nbsp;px on the long side is ideal)</li>
+                <li>Wide-angle (16–24&nbsp;mm equivalent), with <strong>clean verticals</strong> — hold the phone level, don't tilt up or down</li>
+                <li>Bright, even daylight; avoid heavy shadows and direct flash</li>
+                <li>No people or pets in the frame (Miami MLS compliance)</li>
+              </ul>
+            </div>
+
             <div 
               className={cn(
                 "border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-colors duration-200 ease-in-out bg-white",

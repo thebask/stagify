@@ -41,6 +41,27 @@ with a "Virtually staged photo" disclosure watermark.
 - `artifacts/stagify/src/components/{layout,buy-credits-modal}.tsx` — shell + Stripe checkout entry
 - `artifacts/stagify/src/index.css` — editorial palette (cream + olive) and typography (Fraunces serif + Plus Jakarta Sans)
 
+## Output quality target (canonical reference)
+
+Reference brief from a Miami real-estate professional for what a "good" Stagify
+output should look like. Both the AI prompt (`staging.ts:FIXED_PREAMBLE` →
+"OUTPUT SPECIFICATION" + "MLS COMPLIANCE" sections) and the upload tips card on
+`new-job.tsx` are derived from this. Keep them in sync if you update either.
+
+- **Format**: JPG, landscape orientation, 3:2 or 4:3 aspect ratio
+- **Resolution**: ≥ 2048&nbsp;px wide (ideal 2500–4000&nbsp;px on long side)
+- **Lens**: 16–24&nbsp;mm equivalent wide-angle, clean verticals, no fisheye
+- **Editing style**: natural, photorealistic, no AI tells; matches a typical
+  Miami real-estate photographer's portfolio.
+
+**MLS compliance (Miami)**:
+
+- No people or pets in photos
+- TV / monitor screens stay OFF (no brand or content replacements)
+- Twilight edits allowed only if realistic
+- AI sky replacement is OK if realistic (no fantasy skies)
+- Community amenities only if they belong to the property/HOA
+
 ## Architecture decisions
 
 - Per-job sequential photo pipeline (not parallel) to avoid saturating the AI

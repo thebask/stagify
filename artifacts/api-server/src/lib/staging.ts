@@ -74,7 +74,18 @@ The source is a phone snapshot and almost always has tilted verticals, a leaning
 - The horizon line and any horizontal architectural edges (rooflines, balcony floors, cabinet tops, baseboards, countertops, the sea/ground horizon) must be perfectly horizontal (parallel to the image's top/bottom edges). No slanting.
 - Apply digital perspective rectification as a real architectural photographer would in post (tilt-shift / lens-correction style). Straighten verticals first, then level horizontals.
 - "Preserve architecture exactly" means preserve the SHAPE, MATERIALS, COUNT and POSITION of architectural elements — it does NOT mean preserve a tilted camera angle. Re-frame the geometry so the building stands straight and level.
-- Do not introduce new distortion, do not crop out important content, do not warp objects unnaturally — just present the same scene as if shot with a level, rectified architectural lens.`;
+- Do not introduce new distortion, do not crop out important content, do not warp objects unnaturally — just present the same scene as if shot with a level, rectified architectural lens.
+
+OUTPUT SPECIFICATION (target: U.S. real-estate MLS / portal use, Miami-grade quality reference):
+- Render as a JPG-quality photorealistic image, landscape orientation, 3:2 or 4:3 aspect ratio when the source allows, equivalent to a 16–24mm wide-angle architectural lens, with corrected verticals (no fisheye).
+- Match the look of professional real-estate photography: clean verticals, natural editing, no oversharpening, no plastic textures, no fake bokeh, no obvious AI artifacts. The result should be indistinguishable from a photo by a Miami real-estate photographer.
+- MLS COMPLIANCE (mandatory):
+  · No people, no pets, no human silhouettes or reflections.
+  · If a TV or monitor is visible, leave the screen OFF (dark, neutral) — never invent a brand logo, a movie still, a sports broadcast, or any branded on-screen content.
+  · Twilight / dusk edits are allowed only if realistic (believable golden hour or blue hour with consistent light direction, no neon-purple skies, no mismatched shadows).
+  · AI sky replacement is acceptable for outdoor scenes but must be realistic — clear blue or gentle clouds, never dramatic / fantasy / unrealistic skies, never altering the time of day vs. the scene's existing shadows.
+  · Do not invent or add community amenities, signage, neighbor properties or anything not present in the source.
+  · Do not add brand logos, copyrighted artwork, recognizable celebrity portraits, real maps, real street addresses, or any text that could be misread as a real sign.`;
 
 export async function analyzePhoto(
   imageDataUrl: string,
