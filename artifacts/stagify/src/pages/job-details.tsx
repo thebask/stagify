@@ -323,26 +323,49 @@ export function JobDetails() {
     });
   };
 
+  // Optimistic patch helper: update a single photo inside the cached job
+  // immediately, so UI reacts instantly and we don't wait for the round-trip
+  // or the full job refetch.
+  const patchPhotoInCache = (photoId: number, patch: Record<string, unknown>) => {
+    const key = getGetJobQueryKey(jobId);
+    queryClient.setQueryData(key, (prev: unknown) => {
+      if (!prev || typeof prev !== "object") return prev;
+      const j = prev as { photos?: Array<Record<string, unknown>> };
+      if (!Array.isArray(j.photos)) return prev;
+      return {
+        ...j,
+        photos: j.photos.map((p) =>
+          (p as { id?: number }).id === photoId ? { ...p, ...patch } : p,
+        ),
+      };
+    });
+  };
+
   const handleGeneratePhotoFinal = (photoId: number) => {
+    // Optimistic: flip status to 'finalizing' immediately so the spinner shows.
+    patchPhotoInCache(photoId, { status: "finalizing" });
     enqueueRender(photoId, "HD render", async () => {
       try {
         await generatePhotoFinal.mutateAsync({ id: photoId });
         queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
       } catch (e) {
+        // Roll back optimistic state.
+        patchPhotoInCache(photoId, { status: "preview_ready" });
         toast({ variant: "destructive", title: "Error", description: "Could not start the HD render." });
         throw e;
       }
     });
   };
 
-  const handleApprove = async (photoId: number, approved: boolean) => {
-    try {
-      await approvePhoto.mutateAsync({ id: photoId, data: { approved } });
-      // Invalidate to refresh UI immediately
-      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-    } catch (e) {
+  const handleApprove = (photoId: number, approved: boolean) => {
+    const nextApproved = approved ? 1 : 0;
+    const prevApproved = approved ? 0 : 1;
+    // Optimistic flip: button reacts instantly.
+    patchPhotoInCache(photoId, { approved: nextApproved });
+    approvePhoto.mutateAsync({ id: photoId, data: { approved } }).catch(() => {
+      patchPhotoInCache(photoId, { approved: prevApproved });
       toast({ variant: "destructive", title: "Error", description: "Action could not be completed." });
-    }
+    });
   };
 
   const handleRegenerate = (photoId: number) => {
