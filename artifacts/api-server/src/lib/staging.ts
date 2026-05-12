@@ -16,11 +16,11 @@ const directOpenAI = directOpenAIKey
 const imageClient = directOpenAI ?? openai;
 if (!directOpenAI) {
   logger.warn(
-    "OPENAI_API_KEY not set — image edits will use Replit proxy (gpt-image-1 only).",
+    "OPENAI_API_KEY not set — image edits will use Replit proxy.",
   );
 } else {
   logger.info(
-    { model: process.env.STAGIFY_IMAGE_MODEL ?? "gpt-image-1" },
+    { model: process.env.STAGIFY_IMAGE_MODEL ?? "gpt-image-2" },
     "Image edits using direct OpenAI API",
   );
 }
@@ -268,10 +268,10 @@ async function downloadObjectToTemp(
   };
 }
 
-// gpt-image-1 only supports a fixed set of sizes (1024x1024, 1536x1024, 1024x1536).
-// We pick the output size to match the source orientation so portrait phone
-// shots stay portrait and landscape shots stay landscape, then center-crop the
-// generated image to a clean 16:9 / 9:16 / 1:1 aspect ratio.
+// We use gpt-image-2 by default. Allowed sizes used here: 1024x1024,
+// 1536x1024, 1024x1536. Pick the output size to match the source orientation
+// so portrait phone shots stay portrait and landscape shots stay landscape,
+// then center-crop the generated image to a clean 16:9 / 9:16 / 1:1 aspect ratio.
 type GenSize = "1024x1024" | "1536x1024" | "1024x1536";
 
 async function pickSizeForSource(
@@ -341,7 +341,7 @@ async function fileToDataUrl(
 }
 
 function pickEditModel(): string {
-  return process.env.STAGIFY_IMAGE_MODEL ?? "gpt-image-1";
+  return process.env.STAGIFY_IMAGE_MODEL ?? "gpt-image-2";
 }
 
 async function normalizeToPng(

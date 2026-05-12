@@ -120,7 +120,7 @@ _Populate as you build — explicit user instructions worth remembering across s
 - After editing `lib/db/src/schema/*`: `pnpm --filter @workspace/db run push`.
 - Server code changes require `restart_workflow "artifacts/api-server: API Server"`
   (no hot reload — it's an esbuild bundle).
-- Default image model is `gpt-image-1`; override with env `STAGIFY_IMAGE_MODEL` if needed.
+- Default image model is `gpt-image-2` (GEN2); override with env `STAGIFY_IMAGE_MODEL` if needed. Do NOT downgrade to `gpt-image-1` — quality regression.
 - `/jobs/:id/generate-{previews,finals}` and `DELETE /photos/:id` return 409 if
   the job is already processing — expected, not a bug. Use `POST /jobs/:id/cancel`
   to break out of a stuck state.
