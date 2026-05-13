@@ -428,6 +428,36 @@ export function JobDetails() {
     }
   };
 
+  // Slugify project name into a safe filename component.
+  // Strips diacritics, lowercases, replaces non-alphanumerics with "-",
+  // collapses repeats, trims leading/trailing dashes.
+  const slugifyProjectName = (name: string | null | undefined): string => {
+    const fallback = "project";
+    if (!name) return fallback;
+    const s = name
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60);
+    return s || fallback;
+  };
+
+  // Build sequential filename: <projectSlug>_stagify_001.<ext>
+  // Index is 1-based and zero-padded to 3 digits.
+  const buildDownloadFilename = (
+    projectName: string | null | undefined,
+    originalName: string | null | undefined,
+    indexOneBased: number,
+  ): string => {
+    const slug = slugifyProjectName(projectName);
+    const seq = String(indexOneBased).padStart(3, "0");
+    const extMatch = (originalName ?? "").match(/\.([a-zA-Z0-9]{1,5})$/);
+    const ext = (extMatch?.[1] ?? "jpg").toLowerCase();
+    return `${slug}_stagify_${seq}.${ext}`;
+  };
+
   const handleDownload = async (url: string, filename: string) => {
     try {
       const res = await fetch(url, { credentials: "include" });
@@ -436,12 +466,12 @@ export function JobDetails() {
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
-      a.download = `stagify_${filename}`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-      toast({ title: "Download started", description: `stagify_${filename}` });
+      toast({ title: "Download started", description: filename });
     } catch (e) {
       toast({
         variant: "destructive",
@@ -580,8 +610,11 @@ export function JobDetails() {
               className="shadow-sm border-primary/20 text-primary hover:bg-primary/5"
               onClick={async () => {
                 const finals = (job?.photos ?? []).filter(p => p.finalPath);
+                let i = 1;
                 for (const p of finals) {
-                  handleDownload(getImageUrl(p.finalPath ?? null), p.originalName);
+                  const fname = buildDownloadFilename(job?.name, p.originalName, i);
+                  handleDownload(getImageUrl(p.finalPath ?? null), fname);
+                  i += 1;
                   await new Promise(r => setTimeout(r, 400));
                 }
               }}
@@ -929,7 +962,7 @@ export function JobDetails() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleDownload(getImageUrl(downloadablePath), photo.originalName)}
+                    onClick={() => handleDownload(getImageUrl(downloadablePath), buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
                     className="border-primary/30 text-primary hover:bg-primary/5"
                     data-testid={`btn-download-${photo.id}`}
                   >
