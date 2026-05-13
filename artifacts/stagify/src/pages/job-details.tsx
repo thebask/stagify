@@ -342,16 +342,51 @@ export function JobDetails() {
   };
 
   const handleGeneratePhotoFinal = (photoId: number) => {
+    // Pre-flight credit check: HD final costs 3 credits. If the user clearly
+    // doesn't have enough, fail fast with a clear message and don't even
+    // optimistically flip the spinner.
+    const balance = creditsQuery.data?.credits ?? 0;
+    if (balance < 3) {
+      toast({
+        variant: "destructive",
+        title: "Not enough credits",
+        description: `HD render costs 3 credits — you have ${balance}. Buy a credit pack to continue.`,
+      });
+      return;
+    }
     // Optimistic: flip status to 'finalizing' immediately so the spinner shows.
     patchPhotoInCache(photoId, { status: "finalizing" });
     enqueueRender(photoId, "HD render", async () => {
       try {
         await generatePhotoFinal.mutateAsync({ id: photoId });
         queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-      } catch (e) {
+        queryClient.invalidateQueries({ queryKey: ["/credits/me"] });
+      } catch (e: unknown) {
         // Roll back optimistic state.
         patchPhotoInCache(photoId, { status: "preview_ready" });
-        toast({ variant: "destructive", title: "Error", description: "Could not start the HD render." });
+        const status =
+          (e as { response?: { status?: number }; status?: number } | null)
+            ?.response?.status ??
+          (e as { status?: number } | null)?.status;
+        if (status === 402) {
+          toast({
+            variant: "destructive",
+            title: "Not enough credits",
+            description: "HD render costs 3 credits. Buy a credit pack to continue.",
+          });
+        } else if (status === 409) {
+          toast({
+            variant: "destructive",
+            title: "Already in progress",
+            description: "This photo is already being rendered.",
+          });
+        } else {
+          toast({
+            variant: "destructive",
+            title: "Error",
+            description: "Could not start the HD render.",
+          });
+        }
         throw e;
       }
     });
