@@ -75,6 +75,9 @@ export function NewJob() {
   const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
   const ACCEPTED_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
   const HEIC_RE = /\.(heic|heif)$/i;
+  const MAX_EDGE = 2560; // px — Stagify target is 2048–4000, anything above is wasted bandwidth
+  const DOWNSCALE_THRESHOLD = 1.5 * 1024 * 1024; // skip downscale if already < 1.5 MB
+  const UPLOAD_CONCURRENCY = 4;
 
   async function convertHeicIfNeeded(file: File): Promise<File> {
     if (!HEIC_RE.test(file.name) && !["image/heic", "image/heif"].includes(file.type)) {
@@ -84,6 +87,41 @@ export function NewJob() {
     const blob = (await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 })) as Blob;
     const newName = file.name.replace(HEIC_RE, ".jpg");
     return new File([blob], newName, { type: "image/jpeg" });
+  }
+
+  async function downscaleIfNeeded(file: File): Promise<File> {
+    // Small files or non-raster: skip
+    if (file.size <= DOWNSCALE_THRESHOLD) return file;
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const longEdge = Math.max(bitmap.width, bitmap.height);
+      if (longEdge <= MAX_EDGE) {
+        bitmap.close?.();
+        return file;
+      }
+      const scale = MAX_EDGE / longEdge;
+      const w = Math.round(bitmap.width * scale);
+      const h = Math.round(bitmap.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        bitmap.close?.();
+        return file;
+      }
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close?.();
+      const blob: Blob | null = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.9),
+      );
+      if (!blob || blob.size >= file.size) return file;
+      const newName = file.name.replace(/\.(png|webp|jpeg|jpg)$/i, ".jpg");
+      return new File([blob], newName, { type: "image/jpeg" });
+    } catch {
+      return file;
+    }
   }
 
   const addFiles = async (newFiles: File[]) => {
@@ -128,18 +166,25 @@ export function NewJob() {
       });
     }
 
-    const prepared: File[] = [];
-    for (const f of accepted) {
-      try {
-        prepared.push(await convertHeicIfNeeded(f));
-      } catch {
-        toast({
-          variant: "destructive",
-          title: "Conversion failed",
-          description: `Could not convert ${f.name}. Please save as JPG and try again.`,
-        });
-      }
-    }
+    // Convert HEIC + downscale in parallel — was sequential, the slowest
+    // bottleneck for users dropping 10 iPhone photos at once.
+    const prepared = (
+      await Promise.all(
+        accepted.map(async (f) => {
+          try {
+            const converted = await convertHeicIfNeeded(f);
+            return await downscaleIfNeeded(converted);
+          } catch {
+            toast({
+              variant: "destructive",
+              title: "Conversion failed",
+              description: `Could not process ${f.name}. Please save as JPG and try again.`,
+            });
+            return null;
+          }
+        }),
+      )
+    ).filter((f): f is File => f !== null);
 
     const newUploads = prepared.map((file) => ({
       id: Math.random().toString(36).substring(7),
@@ -150,12 +195,24 @@ export function NewJob() {
 
     setFiles((prev) => [...prev, ...newUploads]);
 
-    newUploads.forEach((upload) => {
-      setFiles((prev) =>
-        prev.map((f) => (f.id === upload.id ? { ...f, status: "uploading" } : f)),
-      );
-      void startUpload(upload.id, upload.file);
-    });
+    // Limit concurrency: too many parallel uploads saturate the connection
+    // and actually go *slower* end-to-end than a small concurrency window.
+    let cursor = 0;
+    const runWorker = async () => {
+      while (cursor < newUploads.length) {
+        const upload = newUploads[cursor++];
+        if (!upload) break;
+        setFiles((prev) =>
+          prev.map((f) => (f.id === upload.id ? { ...f, status: "uploading" } : f)),
+        );
+        await startUpload(upload.id, upload.file);
+      }
+    };
+    void Promise.all(
+      Array.from({ length: Math.min(UPLOAD_CONCURRENCY, newUploads.length) }, () =>
+        runWorker(),
+      ),
+    );
   };
 
   const removeFile = (id: string) => {
