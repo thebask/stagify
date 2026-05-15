@@ -48,9 +48,10 @@ const FIXED_PREAMBLE = `Make the image look like a real photograph, not like an 
 
 This is a virtual staging task on a REAL property. The architecture and every built-in element must be preserved with absolute fidelity to the source image. You are only allowed to:
 1) remove movable clutter and personal objects,
-2) restyle soft furnishings (bedding, throws, cushions, curtains where present),
-3) add a small number of tasteful staging props on existing surfaces,
-4) clean and improve light, color, perspective.
+2) restyle soft furnishings that ALREADY EXIST in the source (re-make a bed that is already there, fluff existing cushions, tidy existing curtains),
+3) clean and improve light, color, perspective.
+
+YOU ARE NOT ALLOWED TO ADD FURNITURE, DECOR, RUGS, ARTWORK, PLANTS, LAMPS, OR ANY NEW OBJECT THAT IS NOT ALREADY VISIBLY PRESENT IN THE SOURCE PHOTO. If a room is empty, the output stays empty (clean, well-lit, leveled, but empty). If a patio has no chairs, do NOT invent chairs or a table. Only the user's explicit per-photo instructions can override this — and only for items they explicitly list.
 
 You are NOT allowed to redesign, redraw, reshape, replace, move, resize, or restyle ANY of the following — they must remain pixel-faithful to the source, in the same position, same proportions, same color, same material, same finish, same count:
 - walls, ceiling, floor, baseboards, crown moldings, beams, columns, niches;
@@ -154,9 +155,11 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
     ? `Remove ONLY the following clutter and visual noise: ${v.clutterToRemove.join(", ")}. Do not, under any circumstance, remove or modify built-in elements, hardware, fixed furniture, or anything listed in the preservation lists above. Keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not leave faint outlines, ghosts, or shadows of removed items.`
     : `Remove any small movable clutter or visual noise; keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not touch any built-in element or hardware.`;
 
-  const stagingLine = v.recommendedStaging.length
-    ? `Add tasteful staging props on top of existing surfaces only, restraint over abundance: ${v.recommendedStaging.join("; ")}. Each prop should look like a real, photographed object, naturally placed, with believable contact shadows. Do not crowd the surfaces; leave generous empty space. Props must NOT replace, cover, or restyle any built-in or kept-furniture element — they only sit on top.`
-    : "";
+  // Per product decision: NEVER auto-add furniture or decor. Only style what
+  // is already in the photo. If the user wants to add something, they must
+  // request it explicitly via the per-photo notes field — that path is
+  // handled by `userNotesLine` below.
+  const stagingLine = `DO NOT add any furniture, chairs, tables, sofas, beds, rugs, lamps, plants, artwork, decor, cushions, throws, books, vases, candles, or any object that is not already clearly visible in the source photo. Empty rooms must remain empty. Empty patios/balconies must remain empty. Only restyle/clean items that are ALREADY in the source. The only exception is if the user's explicit instructions below request a specific addition.`;
 
   const lightingLine = v.isOutdoor
     ? `Lighting and color (OUTDOOR scene): ${v.lightingConditions}. Render this as a bright, sunny, vibrant outdoor real-estate photograph. Use clear blue sky (deeper, more saturated blue, not washed out), lush vivid green vegetation (rich, saturated greens — grass, hedges, palms, trees), warm sunlit highlights, and crisp, clean light typical of a sunny day at the property. Color treatment should feel like a high-end Sotheby's / Christie's outdoor listing photo: punchy, alive, premium, with elevated saturation and contrast in the natural elements (sky, water, foliage), while keeping skin tones and architecture realistic. Avoid: dull, hazy, flat, washed-out, or overcast color treatment; gray skies; muted greens; desaturated look. Keep shadows clean and natural, not crushed.`
