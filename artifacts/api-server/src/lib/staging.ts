@@ -49,9 +49,16 @@ const FIXED_PREAMBLE = `Make the image look like a real photograph, not like an 
 This is a virtual staging task on a REAL property. The architecture and every built-in element must be preserved with absolute fidelity to the source image. You are only allowed to:
 1) remove movable clutter and personal objects,
 2) restyle soft furnishings that ALREADY EXIST in the source (re-make a bed that is already there, fluff existing cushions, tidy existing curtains),
-3) clean and improve light, color, perspective.
+3) add a FEW small, light staging accents to help the viewer read the space (see "STAGING ACCENTS" rule below),
+4) clean and improve light, color, perspective.
 
-YOU ARE NOT ALLOWED TO ADD FURNITURE, DECOR, RUGS, ARTWORK, PLANTS, LAMPS, OR ANY NEW OBJECT THAT IS NOT ALREADY VISIBLY PRESENT IN THE SOURCE PHOTO. If a room is empty, the output stays empty (clean, well-lit, leveled, but empty). If a patio has no chairs, do NOT invent chairs or a table. Only the user's explicit per-photo instructions can override this — and only for items they explicitly list.
+STAGING ACCENTS — strict rule (read carefully):
+- ALLOWED, in moderation (1–3 items total per photo): a single framed artwork on a wall, 1 small potted plant on the floor or a shelf, a few books/objects on an existing shelf, a few folded towels in a bathroom, a few hangers with clothes inside an empty wardrobe, a small vase, a candle, a tray on an existing surface.
+- FORBIDDEN — never invent any of these if they are not already in the source: beds, mattresses, headboards, sofas, armchairs, dining tables, dining chairs, desks, dressers, nightstands, wardrobes, bookcases, rugs, large carpets, floor lamps, table lamps, ceiling lights, TVs, large appliances, kitchen islands, bar stools, outdoor tables, outdoor chairs, outdoor sofas, sun loungers, umbrellas, hammocks, fire pits.
+- If a room is empty of furniture in the source, the output STAYS empty of furniture. You may add at most 1 framed artwork on a wall and/or 1 small plant — nothing else. No bed. No sofa. No nightstand. No lamp. No rug.
+- If a wardrobe is empty in the source, you may suggest it is in use by adding a few hangers with neutral clothing inside it — but you must not add a wardrobe that wasn't there.
+- If a patio/balcony has no furniture in the source, do NOT invent chairs, tables, loungers, or umbrellas. You may add at most 1 small potted plant.
+- The user's explicit per-photo instructions (if any) override these limits, but only for items they explicitly request.
 
 You are NOT allowed to redesign, redraw, reshape, replace, move, resize, or restyle ANY of the following — they must remain pixel-faithful to the source, in the same position, same proportions, same color, same material, same finish, same count:
 - walls, ceiling, floor, baseboards, crown moldings, beams, columns, niches;
@@ -155,11 +162,11 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
     ? `Remove ONLY the following clutter and visual noise: ${v.clutterToRemove.join(", ")}. Do not, under any circumstance, remove or modify built-in elements, hardware, fixed furniture, or anything listed in the preservation lists above. Keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not leave faint outlines, ghosts, or shadows of removed items.`
     : `Remove any small movable clutter or visual noise; keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not touch any built-in element or hardware.`;
 
-  // Per product decision: NEVER auto-add furniture or decor. Only style what
-  // is already in the photo. If the user wants to add something, they must
-  // request it explicitly via the per-photo notes field — that path is
-  // handled by `userNotesLine` below.
-  const stagingLine = `DO NOT add any furniture, chairs, tables, sofas, beds, rugs, lamps, plants, artwork, decor, cushions, throws, books, vases, candles, or any object that is not already clearly visible in the source photo. Empty rooms must remain empty. Empty patios/balconies must remain empty. Only restyle/clean items that are ALREADY in the source. The only exception is if the user's explicit instructions below request a specific addition.`;
+  // Per product decision: never auto-add FURNITURE, but small staging accents
+  // (1 artwork, 1 plant, a few books/towels/hangers) ARE allowed to help the
+  // viewer read the space. The FIXED_PREAMBLE "STAGING ACCENTS" rule above
+  // is the strict version; this line restates it inline.
+  const stagingLine = `Staging accents — apply the STAGING ACCENTS rule from the preamble strictly. You may add at most 1–3 small, light accents (e.g. a single framed wall art, 1 small potted plant, a few books on an existing shelf, a few folded towels, a few hangers with neutral clothes inside an empty wardrobe). DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no dining/outdoor table, no chairs). If the room or outdoor space has no furniture in the source, leave it without furniture. Each allowed accent must look photorealistic, be naturally placed, and never replace or cover any built-in element. When in doubt, add LESS rather than more.`;
 
   const lightingLine = v.isOutdoor
     ? `Lighting and color (OUTDOOR scene): ${v.lightingConditions}. Render this as a bright, sunny, vibrant outdoor real-estate photograph. Use clear blue sky (deeper, more saturated blue, not washed out), lush vivid green vegetation (rich, saturated greens — grass, hedges, palms, trees), warm sunlit highlights, and crisp, clean light typical of a sunny day at the property. Color treatment should feel like a high-end Sotheby's / Christie's outdoor listing photo: punchy, alive, premium, with elevated saturation and contrast in the natural elements (sky, water, foliage), while keeping skin tones and architecture realistic. Avoid: dull, hazy, flat, washed-out, or overcast color treatment; gray skies; muted greens; desaturated look. Keep shadows clean and natural, not crushed.`
