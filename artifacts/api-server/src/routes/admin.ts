@@ -30,7 +30,7 @@ function priceCentsFromReason(reason: string, delta: number): number {
   return 0;
 }
 
-router.get("/admin/overview", async (_req: Request, res: Response) => {
+router.get("/overview", async (_req: Request, res: Response) => {
   const [
     [usersAgg],
     [jobsAgg],
@@ -110,7 +110,7 @@ router.get("/admin/overview", async (_req: Request, res: Response) => {
   });
 });
 
-router.get("/admin/users", async (_req: Request, res: Response) => {
+router.get("/users", async (_req: Request, res: Response) => {
   const userRows = await db
     .execute<{
       id: string;
@@ -199,7 +199,7 @@ router.get("/admin/users", async (_req: Request, res: Response) => {
   res.json(out);
 });
 
-router.get("/admin/usage", async (_req: Request, res: Response) => {
+router.get("/usage", async (_req: Request, res: Response) => {
   const [signups, jobsCreated, previews, finals, purchases] = await Promise.all([
     db
       .execute<{ d: string; n: number }>(
@@ -273,7 +273,7 @@ router.get("/admin/usage", async (_req: Request, res: Response) => {
   res.json(out);
 });
 
-router.get("/admin/payments", async (_req: Request, res: Response) => {
+router.get("/payments", async (_req: Request, res: Response) => {
   const rows = await db
     .execute<{
       id: number;
@@ -310,7 +310,7 @@ router.get("/admin/payments", async (_req: Request, res: Response) => {
   );
 });
 
-router.post("/admin/users/:id/grant-credits", async (req: Request, res: Response) => {
+router.post("/users/:id/grant-credits", async (req: Request, res: Response) => {
   const targetId = req.params["id"] as string | undefined;
   if (!targetId || typeof targetId !== "string") {
     res.status(400).json({ error: "Missing user id" });

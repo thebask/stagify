@@ -40,7 +40,11 @@ router.use(healthRouter);
 router.use(storageRouter);
 router.use(requireAuth, creditsRouter);
 router.use(requireAuth, accountRouter);
-router.use(requireAuth, requireAdmin, adminRouter);
+// Scope admin gate to /admin/* only — previously requireAdmin ran on every
+// /api request, which also forced clerkClient.users.getUser() on every call.
+// Under load Clerk rate-limited those lookups, requireAuth fell back to
+// `email=null`, and requireAdmin then 403'd the admin user too.
+router.use("/admin", requireAuth, requireAdmin, adminRouter);
 router.use(requireAuth, maybeRateLimit, jobsRouter);
 
 export default router;

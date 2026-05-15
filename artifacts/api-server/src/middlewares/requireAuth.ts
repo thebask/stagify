@@ -48,16 +48,31 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
-    let email: string | null = null;
-    try {
-      const u = await clerkClient.users.getUser(userId);
-      email = u.primaryEmailAddress?.emailAddress ?? u.emailAddresses?.[0]?.emailAddress ?? null;
-    } catch {
-      // ignore — Clerk lookup not critical
+    // Try Clerk session claims first (cheap, no API call). Fall back to a
+    // Clerk API lookup, then to the cached email on the DB users row. This
+    // matters because Clerk's `users.getUser` rate-limits under burst load
+    // (e.g. uploading 30+ photos in parallel), and previously the catch
+    // silently set `email = null`, which broke any downstream check that
+    // depends on the user's email — including the admin gate.
+    const claims = auth?.sessionClaims as
+      | { email?: string; primary_email_address?: string }
+      | undefined;
+    let email: string | null =
+      claims?.email ?? claims?.primary_email_address ?? null;
+    if (!email) {
+      try {
+        const u = await clerkClient.users.getUser(userId);
+        email =
+          u.primaryEmailAddress?.emailAddress ??
+          u.emailAddresses?.[0]?.emailAddress ??
+          null;
+      } catch {
+        // Clerk lookup failed (rate-limit, network). Fall through to DB.
+      }
     }
-    await ensureUserRow(userId, email);
+    const userRow = await ensureUserRow(userId, email);
     req.userId = userId;
-    req.userEmail = email;
+    req.userEmail = email ?? userRow.email ?? null;
     next();
   } catch (err) {
     req.log?.error({ err }, "requireAuth failed");
