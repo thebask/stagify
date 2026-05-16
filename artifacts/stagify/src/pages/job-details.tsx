@@ -427,7 +427,7 @@ export function JobDetails() {
   const { uploadFile } = useUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [zoomedPhoto, setZoomedPhoto] = useState<{ beforeUrl: string; afterUrl: string | null; name: string; isFinal: boolean; view: "before" | "after" } | null>(null);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ beforeUrl: string; afterUrl: string | null; name: string; isFinal: boolean; view: "before" | "after"; photoId?: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [photoOrientation, setPhotoOrientation] = useState<Record<number, "portrait" | "landscape" | "square">>({});
   const dragDepthRef = useRef(0);
@@ -1017,7 +1017,7 @@ export function JobDetails() {
                   )}>
                     <button
                       type="button"
-                      onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "before" })}
+                      onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "before", photoId: photo.id })}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
                       data-testid={`btn-zoom-before-${photo.id}`}
@@ -1048,7 +1048,7 @@ export function JobDetails() {
                   )}>
                     <button
                       type="button"
-                      onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "after" })}
+                      onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "after", photoId: photo.id })}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
                       data-testid={`btn-zoom-after-${photo.id}`}
@@ -1415,7 +1415,25 @@ export function JobDetails() {
           className="max-w-[95vw] max-h-[95vh] w-auto p-0 bg-black/95 border-none overflow-hidden"
           onKeyDown={(e) => {
             if (!zoomedPhoto) return;
-            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            const sortedNav = job ? [...job.photos].sort((a, b) => b.id - a.id) : [];
+            const idx = zoomedPhoto.photoId !== undefined ? sortedNav.findIndex((p) => p.id === zoomedPhoto.photoId) : -1;
+            const goTo = (delta: number) => {
+              if (idx < 0) return;
+              const next = sortedNav[idx + delta];
+              if (!next) return;
+              const nextAfter = next.finalPath ?? next.previewPath;
+              setZoomedPhoto({
+                beforeUrl: getImageUrl(next.originalPath),
+                afterUrl: getImageUrl(nextAfter ?? null),
+                name: next.originalName,
+                isFinal: !!next.finalPath,
+                view: nextAfter ? zoomedPhoto.view : "before",
+                photoId: next.id,
+              });
+            };
+            if (e.key === "ArrowLeft") { e.preventDefault(); goTo(-1); }
+            else if (e.key === "ArrowRight") { e.preventDefault(); goTo(1); }
+            else if (e.key === " " || e.key.toLowerCase() === "b" || e.key.toLowerCase() === "a") {
               e.preventDefault();
               if (zoomedPhoto.afterUrl) setZoomedPhoto({ ...zoomedPhoto, view: zoomedPhoto.view === "before" ? "after" : "before" });
             }
@@ -1427,6 +1445,24 @@ export function JobDetails() {
             const currentUrl = isAfter ? (zoomedPhoto.afterUrl ?? zoomedPhoto.beforeUrl) : zoomedPhoto.beforeUrl;
             const canSwitch = !!zoomedPhoto.afterUrl;
             const toggleView = () => canSwitch && setZoomedPhoto({ ...zoomedPhoto, view: isAfter ? "before" : "after" });
+            const sortedNav = job ? [...job.photos].sort((a, b) => b.id - a.id) : [];
+            const idx = zoomedPhoto.photoId !== undefined ? sortedNav.findIndex((p) => p.id === zoomedPhoto.photoId) : -1;
+            const hasPrev = idx > 0;
+            const hasNext = idx >= 0 && idx < sortedNav.length - 1;
+            const goTo = (delta: number) => {
+              if (idx < 0) return;
+              const next = sortedNav[idx + delta];
+              if (!next) return;
+              const nextAfter = next.finalPath ?? next.previewPath;
+              setZoomedPhoto({
+                beforeUrl: getImageUrl(next.originalPath),
+                afterUrl: getImageUrl(nextAfter ?? null),
+                name: next.originalName,
+                isFinal: !!next.finalPath,
+                view: nextAfter ? zoomedPhoto.view : "before",
+                photoId: next.id,
+              });
+            };
             return (
               <div className="relative flex items-center justify-center">
                 <img
@@ -1435,42 +1471,66 @@ export function JobDetails() {
                   className="max-w-[95vw] max-h-[95vh] w-auto h-auto object-contain"
                 />
                 <div className="absolute top-3 left-4 flex items-center gap-2">
-                  <span className={cn("text-xs px-3 py-1.5 rounded backdrop-blur-sm tracking-wide uppercase text-white", isAfter ? "bg-primary" : "bg-black/60")}>
-                    {isAfter ? "After" : "Before"}
-                  </span>
+                  {canSwitch ? (
+                    <div className="inline-flex rounded-md overflow-hidden border border-white/20 backdrop-blur-sm">
+                      <button
+                        type="button"
+                        onClick={() => !isAfter ? undefined : toggleView()}
+                        className={cn("text-xs px-3 py-1.5 tracking-wide uppercase text-white transition-colors", !isAfter ? "bg-black/70" : "bg-black/30 hover:bg-black/50")}
+                        data-testid="btn-zoom-view-before"
+                      >
+                        Before
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => isAfter ? undefined : toggleView()}
+                        className={cn("text-xs px-3 py-1.5 tracking-wide uppercase text-white transition-colors", isAfter ? "bg-primary" : "bg-black/30 hover:bg-black/50")}
+                        data-testid="btn-zoom-view-after"
+                      >
+                        After
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="bg-black/60 text-white text-xs px-3 py-1.5 rounded backdrop-blur-sm tracking-wide uppercase">
+                      Before
+                    </span>
+                  )}
                   <span className="bg-black/60 text-white text-xs px-3 py-1.5 rounded backdrop-blur-sm tracking-wide">
                     {zoomedPhoto.name}
                   </span>
+                  {idx >= 0 && sortedNav.length > 1 && (
+                    <span className="bg-black/60 text-white/80 text-xs px-3 py-1.5 rounded backdrop-blur-sm tracking-wide font-mono">
+                      {idx + 1} / {sortedNav.length}
+                    </span>
+                  )}
                 </div>
                 {isAfter && zoomedPhoto.isFinal && (
                   <div className="absolute bottom-3 right-4 text-[11px] text-white/85 drop-shadow-md tracking-wider uppercase">
                     Virtually staged photo
                   </div>
                 )}
-                {canSwitch && (
+                {idx >= 0 && sortedNav.length > 1 && (
                   <>
                     <button
                       type="button"
-                      onClick={toggleView}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors"
-                      title="Previous"
-                      data-testid="btn-zoom-prev"
+                      onClick={() => goTo(-1)}
+                      disabled={!hasPrev}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Previous photo"
+                      data-testid="btn-zoom-prev-photo"
                     >
                       <ChevronLeft className="w-6 h-6" />
                     </button>
                     <button
                       type="button"
-                      onClick={toggleView}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors"
-                      title="Next"
-                      data-testid="btn-zoom-next"
+                      onClick={() => goTo(1)}
+                      disabled={!hasNext}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Next photo"
+                      data-testid="btn-zoom-next-photo"
                     >
                       <ChevronRight className="w-6 h-6" />
                     </button>
-                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
-                      <span className={cn("w-2 h-2 rounded-full transition-colors", !isAfter ? "bg-white" : "bg-white/40")} />
-                      <span className={cn("w-2 h-2 rounded-full transition-colors", isAfter ? "bg-white" : "bg-white/40")} />
-                    </div>
                   </>
                 )}
                 <button
