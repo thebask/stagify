@@ -257,6 +257,9 @@ export function JobDetails() {
   const jobId = parseInt(params?.id || "0", 10);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  // Hook must run on every render path (Rules of Hooks). Compute once at the
+  // top so it's not skipped by early returns further below.
+  const rotatingHero = useRotatingMessage(STAGING_MESSAGES);
 
   const { data: job, isLoading, isError } = useGetJob(jobId, {
     query: {
@@ -698,7 +701,6 @@ export function JobDetails() {
   const showProgressBar =
     totalPhotos > 0 && (processingPhotos > 0 || queuedCount > 0 || inFlightCount > 0);
   const progressPct = totalPhotos > 0 ? Math.round((readyPhotos / totalPhotos) * 100) : 0;
-  const rotatingHero = useRotatingMessage(STAGING_MESSAGES);
 
 
   return (
