@@ -212,10 +212,25 @@ async function isJobCancelled(jobId: number, expected: "analyzing" | "finalizing
   return !j || j.status !== expected;
 }
 
+// Photo-level cancellation check. The cancel endpoint flips in-flight photos
+// to status='error' with a "Staging canceled by user" message. This check
+// works for BOTH batch flows (where the job is in "analyzing") AND single-photo
+// regeneration (where the job stays in "previews_ready"), unlike
+// isJobCancelled which incorrectly treats the regen case as "cancelled".
+async function isPhotoCancelled(photoId: number): Promise<boolean> {
+  const [p] = await db
+    .select({ status: photos.status, errorMessage: photos.errorMessage })
+    .from(photos)
+    .where(eq(photos.id, photoId))
+    .limit(1);
+  if (!p) return true;
+  return p.status === "error" && p.errorMessage === "Staging canceled by user";
+}
+
 async function processPhotoPreview(photoId: number, userId: string) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p) return;
-  if (await isJobCancelled(p.jobId, "analyzing")) {
+  if (await isPhotoCancelled(photoId)) {
     await refundCredit(userId, `refund_preview_cancelled_pre:${photoId}`);
     return;
   }
@@ -254,7 +269,7 @@ async function processPhotoPreview(photoId: number, userId: string) {
         },
       },
     );
-    if (await isJobCancelled(p.jobId, "analyzing")) {
+    if (await isPhotoCancelled(photoId)) {
       await refundCredit(userId, `refund_preview_cancelled_post:${photoId}`);
       return;
     }
@@ -423,7 +438,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
 async function processPhotoFinal(photoId: number, userId: string) {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p || !p.previewPath) return;
-  if (await isJobCancelled(p.jobId, "finalizing")) {
+  if (await isPhotoCancelled(photoId)) {
     await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled:${photoId}`);
     return;
   }
@@ -436,7 +451,7 @@ async function processPhotoFinal(photoId: number, userId: string) {
       storage,
       p.previewPath,
     );
-    if (await isJobCancelled(p.jobId, "finalizing")) {
+    if (await isPhotoCancelled(photoId)) {
       await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled_post:${photoId}`);
       return;
     }
