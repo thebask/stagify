@@ -1241,18 +1241,6 @@ export function JobDetails() {
                       )}
                     </>
                   )}
-                  {photo.status === "error" && canEditPhoto && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleRegenerate(photo.id)}
-                      disabled={regeneratePreview.isPending}
-                      data-testid={`btn-retry-${photo.id}`}
-                    >
-                      <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
-                      Retry analysis
-                    </Button>
-                  )}
                 </div>
 
                 {downloadablePath && (
