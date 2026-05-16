@@ -1012,7 +1012,7 @@ export function JobDetails() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-border">
                   <div className={cn(
                     "relative bg-muted",
-                    photoOrientation[photo.id] === "portrait" ? "aspect-[3/4]" : "aspect-[4/3]",
+                    photoOrientation[photo.id] === "portrait" ? "aspect-[3/4]" : "aspect-[16/9]",
                   )}>
                     <button
                       type="button"
@@ -1043,7 +1043,7 @@ export function JobDetails() {
                   </div>
                   <div className={cn(
                     "relative bg-muted",
-                    photoOrientation[photo.id] === "portrait" ? "aspect-[3/4]" : "aspect-[4/3]",
+                    photoOrientation[photo.id] === "portrait" ? "aspect-[3/4]" : "aspect-[16/9]",
                   )}>
                     <button
                       type="button"
