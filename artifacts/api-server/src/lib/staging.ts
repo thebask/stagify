@@ -120,7 +120,8 @@ Because of this instruction, the elements mentioned by the user MUST be describe
   · Mention it explicitly in "architecture" as well.
 The user instruction overrides any default rule about minor edits to that detail: the element MUST be reproduced EXACTLY as in the source photo, pixel-faithful, no redesign, no relocation, no substitution.`
     : "";
-  const completion = await openai.chat.completions.create({
+  const completion = await openai.chat.completions.create(
+    {
     model: "gpt-5.4",
     max_completion_tokens: 2000,
     response_format: { type: "json_object" },
@@ -165,7 +166,9 @@ Be specific. Mention real materials, colors, items. The hardwareToPreserve list 
         ],
       },
     ],
-  });
+  },
+    { timeout: 90_000, maxRetries: 1 },
+  );
 
   const content = completion.choices[0]?.message?.content ?? "{}";
   return JSON.parse(content) as VisionAnalysis;
@@ -498,7 +501,9 @@ Return JSON: {"improved": "..."}.`,
         ],
       },
     ],
-  });
+  },
+    { timeout: 60_000, maxRetries: 1 },
+  );
   const content = completion.choices[0]?.message?.content ?? "{}";
   try {
     const parsed = JSON.parse(content) as { improved?: unknown };
@@ -554,7 +559,13 @@ async function editImageBuffer(
     size,
     quality,
   };
-  const response = await (imageClient.images.edit as (p: unknown) => Promise<{ data?: Array<{ b64_json?: string }> }>)(params);
+  // Hard timeout so a stuck image-edit call cannot block a photo in
+  // "analyzing"/"finalizing" forever. gpt-image-2 high-quality can take ~90s;
+  // we allow up to 4 minutes per call, then fail the photo.
+  const response = await (imageClient.images.edit as (p: unknown, o: unknown) => Promise<{ data?: Array<{ b64_json?: string }> }>)(
+    params,
+    { timeout: 240_000, maxRetries: 1 },
+  );
   const b64 = response.data?.[0]?.b64_json ?? "";
   return Buffer.from(b64, "base64");
 }

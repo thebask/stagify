@@ -106,10 +106,19 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     //   return;
     // }
 
-    const response = await objectStorageService.downloadObject(objectFile);
+    // Uploads are content-addressed by UUID, so the bytes at a given path
+    // never change. Cache aggressively in the browser so reopening a project
+    // doesn't re-stream every photo through the API server.
+    const response = await objectStorageService.downloadObject(objectFile, 31536000);
 
     res.status(response.status);
-    response.headers.forEach((value, key) => res.setHeader(key, value));
+    response.headers.forEach((value, key) => {
+      if (key.toLowerCase() === "cache-control") {
+        res.setHeader(key, "private, max-age=31536000, immutable");
+      } else {
+        res.setHeader(key, value);
+      }
+    });
 
     if (response.body) {
       const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
