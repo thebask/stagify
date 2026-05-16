@@ -1427,7 +1427,7 @@ export function JobDetails() {
                 afterUrl: getImageUrl(nextAfter ?? null),
                 name: next.originalName,
                 isFinal: !!next.finalPath,
-                view: nextAfter ? zoomedPhoto.view : "before",
+                view: nextAfter ? "after" : "before",
                 photoId: next.id,
               });
             };
@@ -1459,7 +1459,7 @@ export function JobDetails() {
                 afterUrl: getImageUrl(nextAfter ?? null),
                 name: next.originalName,
                 isFinal: !!next.finalPath,
-                view: nextAfter ? zoomedPhoto.view : "before",
+                view: nextAfter ? "after" : "before",
                 photoId: next.id,
               });
             };
