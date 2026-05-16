@@ -73,6 +73,14 @@ export interface CreateJobBody {
   name: string;
 }
 
+export interface UpdateJobBody {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  name?: string;
+}
+
 export interface AddPhotoBody {
   /** @minLength 1 */
   originalPath: string;

@@ -10,6 +10,7 @@ import {
   useRegeneratePhotoPreview,
   useRestorePhotoPreview,
   useDeletePhoto,
+  useUpdateJob,
   useRetryFailedPhotos,
   useGetMyCredits,
   useAddJobPhoto,
@@ -178,7 +179,35 @@ export function JobDetails() {
   const addPhoto = useAddJobPhoto();
   const cancelJob = useCancelJob();
   const retryFailed = useRetryFailedPhotos();
+  const updateJob = useUpdateJob();
   const creditsQuery = useGetMyCredits();
+
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+
+  const startRename = () => {
+    setNameDraft(job?.name ?? "");
+    setIsEditingName(true);
+  };
+  const cancelRename = () => {
+    setIsEditingName(false);
+    setNameDraft("");
+  };
+  const submitRename = async () => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed || trimmed === job?.name) {
+      cancelRename();
+      return;
+    }
+    try {
+      await updateJob.mutateAsync({ id: jobId, data: { name: trimmed.slice(0, 200) } });
+      await queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      setIsEditingName(false);
+      toast({ title: "Project renamed" });
+    } catch {
+      toast({ variant: "destructive", title: "Could not rename", description: "Please try again." });
+    }
+  };
 
   const handleRetryFailed = async () => {
     const failedCount = job?.photos?.filter((p) => p.status === "error").length ?? 0;
@@ -578,7 +607,33 @@ export function JobDetails() {
             <span className="hidden sm:flex w-10 h-10 rounded-full bg-primary/10 text-primary items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </span>
-            <h1 className="text-4xl font-serif text-foreground">{job.name}</h1>
+            {isEditingName ? (
+              <input
+                autoFocus
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onBlur={submitRename}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitRename();
+                  else if (e.key === "Escape") cancelRename();
+                }}
+                disabled={updateJob.isPending}
+                maxLength={200}
+                className="text-4xl font-serif text-foreground bg-transparent border-b-2 border-primary outline-none min-w-[200px] max-w-full"
+                data-testid="input-rename-job"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={startRename}
+                className="group flex items-center gap-2 text-left"
+                data-testid="btn-rename-job"
+                title="Click to rename"
+              >
+                <h1 className="text-4xl font-serif text-foreground">{job.name}</h1>
+                <Pencil className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+              </button>
+            )}
             {isAnalyzing && <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-none"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Analyzing</Badge>}
             {isFinalizing && <Badge className="bg-primary/20 text-primary hover:bg-primary/20 border-none"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Final render...</Badge>}
             {isFinalsReady && <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-none">Completed</Badge>}

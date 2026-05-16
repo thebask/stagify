@@ -29,6 +29,7 @@ export * from "./listCreditTransactionsParams";
 export * from "./photo";
 export * from "./restorePreviewBody";
 export * from "./retryResult";
+export * from "./updateJobBody";
 export * from "./updatePhotoBody";
 export * from "./uploadUrlRequest";
 export * from "./uploadUrlResponse";

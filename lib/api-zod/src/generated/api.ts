@@ -287,6 +287,32 @@ export const GetJobResponse = zod.object({
 });
 
 /**
+ * @summary Update a job (rename)
+ */
+export const UpdateJobParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const updateJobBodyNameMax = 200;
+
+export const UpdateJobBody = zod.object({
+  name: zod.string().min(1).max(updateJobBodyNameMax).optional(),
+});
+
+export const UpdateJobResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  status: zod
+    .string()
+    .describe(
+      "draft | analyzing | previews_ready | finalizing | finals_ready | error",
+    ),
+  photoCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
  * @summary Delete a job
  */
 export const DeleteJobParams = zod.object({

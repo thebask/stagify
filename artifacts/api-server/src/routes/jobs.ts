@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
-import { CreateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
+import { CreateJobBody, UpdateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
 import {
@@ -124,6 +124,31 @@ router.get("/jobs/:id", async (req: Request, res: Response) => {
     return;
   }
   res.json(job);
+});
+
+router.patch("/jobs/:id", async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const parsed = UpdateJobBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid body" });
+    return;
+  }
+  const job = await loadOwnedJob(id, req.userId!);
+  if (!job) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const patch: { name?: string; updatedAt: Date } = { updatedAt: new Date() };
+  if (typeof parsed.data.name === "string") {
+    const trimmed = parsed.data.name.trim();
+    if (!trimmed) {
+      res.status(400).json({ error: "Name cannot be empty" });
+      return;
+    }
+    patch.name = trimmed.slice(0, 200);
+  }
+  const [updated] = await db.update(jobs).set(patch).where(eq(jobs.id, id)).returning();
+  res.status(200).json(updated);
 });
 
 router.delete("/jobs/:id", async (req: Request, res: Response) => {
