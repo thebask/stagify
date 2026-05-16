@@ -399,7 +399,7 @@ function Footer() {
           <div className="font-medium mb-3">Product</div>
           <ul className="space-y-2 text-muted-foreground">
             <li><a href="#how-it-works" className="hover:text-foreground">How it works</a></li>
-            <li><a href="#pricing" className="hover:text-foreground">Pricing</a></li>
+            {paymentsEnabled && <li><a href="#pricing" className="hover:text-foreground">Pricing</a></li>}
             <li><a href="#faq" className="hover:text-foreground">FAQ</a></li>
             <li><Link href="/blog" className="hover:text-foreground">Blog</Link></li>
           </ul>
