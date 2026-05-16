@@ -1417,26 +1417,46 @@ export function JobDetails() {
             if (!zoomedPhoto) return;
             const sortedNav = job ? [...job.photos].sort((a, b) => b.id - a.id) : [];
             const idx = zoomedPhoto.photoId !== undefined ? sortedNav.findIndex((p) => p.id === zoomedPhoto.photoId) : -1;
-            const goTo = (delta: number) => {
+            const stepNav = (delta: 1 | -1) => {
               if (idx < 0) return;
-              const next = sortedNav[idx + delta];
-              if (!next) return;
-              const nextAfter = next.finalPath ?? next.previewPath;
-              setZoomedPhoto({
-                beforeUrl: getImageUrl(next.originalPath),
-                afterUrl: getImageUrl(nextAfter ?? null),
-                name: next.originalName,
-                isFinal: !!next.finalPath,
-                view: nextAfter ? "after" : "before",
-                photoId: next.id,
-              });
+              const isAfterNow = zoomedPhoto.view === "after";
+              const canAfter = !!zoomedPhoto.afterUrl;
+              if (delta === 1) {
+                if (!isAfterNow && canAfter) {
+                  setZoomedPhoto({ ...zoomedPhoto, view: "after" });
+                  return;
+                }
+                const next = sortedNav[idx + 1];
+                if (!next) return;
+                const nextAfter = next.finalPath ?? next.previewPath;
+                setZoomedPhoto({
+                  beforeUrl: getImageUrl(next.originalPath),
+                  afterUrl: getImageUrl(nextAfter ?? null),
+                  name: next.originalName,
+                  isFinal: !!next.finalPath,
+                  view: "before",
+                  photoId: next.id,
+                });
+              } else {
+                if (isAfterNow) {
+                  setZoomedPhoto({ ...zoomedPhoto, view: "before" });
+                  return;
+                }
+                const prev = sortedNav[idx - 1];
+                if (!prev) return;
+                const prevAfter = prev.finalPath ?? prev.previewPath;
+                setZoomedPhoto({
+                  beforeUrl: getImageUrl(prev.originalPath),
+                  afterUrl: getImageUrl(prevAfter ?? null),
+                  name: prev.originalName,
+                  isFinal: !!prev.finalPath,
+                  view: prevAfter ? "after" : "before",
+                  photoId: prev.id,
+                });
+              }
             };
-            if (e.key === "ArrowLeft") { e.preventDefault(); goTo(-1); }
-            else if (e.key === "ArrowRight") { e.preventDefault(); goTo(1); }
-            else if (e.key === " " || e.key.toLowerCase() === "b" || e.key.toLowerCase() === "a") {
-              e.preventDefault();
-              if (zoomedPhoto.afterUrl) setZoomedPhoto({ ...zoomedPhoto, view: zoomedPhoto.view === "before" ? "after" : "before" });
-            }
+            if (e.key === "ArrowLeft") { e.preventDefault(); stepNav(-1); }
+            else if (e.key === "ArrowRight") { e.preventDefault(); stepNav(1); }
           }}
         >
           <DialogTitle className="sr-only">{zoomedPhoto?.name ?? "Preview"}</DialogTitle>
@@ -1447,21 +1467,43 @@ export function JobDetails() {
             const toggleView = () => canSwitch && setZoomedPhoto({ ...zoomedPhoto, view: isAfter ? "before" : "after" });
             const sortedNav = job ? [...job.photos].sort((a, b) => b.id - a.id) : [];
             const idx = zoomedPhoto.photoId !== undefined ? sortedNav.findIndex((p) => p.id === zoomedPhoto.photoId) : -1;
-            const hasPrev = idx > 0;
-            const hasNext = idx >= 0 && idx < sortedNav.length - 1;
-            const goTo = (delta: number) => {
+            const hasPrev = idx >= 0 && (isAfter || idx > 0);
+            const hasNext = idx >= 0 && ((!isAfter && canSwitch) || idx < sortedNav.length - 1);
+            const goTo = (delta: 1 | -1) => {
               if (idx < 0) return;
-              const next = sortedNav[idx + delta];
-              if (!next) return;
-              const nextAfter = next.finalPath ?? next.previewPath;
-              setZoomedPhoto({
-                beforeUrl: getImageUrl(next.originalPath),
-                afterUrl: getImageUrl(nextAfter ?? null),
-                name: next.originalName,
-                isFinal: !!next.finalPath,
-                view: nextAfter ? "after" : "before",
-                photoId: next.id,
-              });
+              if (delta === 1) {
+                if (!isAfter && canSwitch) {
+                  setZoomedPhoto({ ...zoomedPhoto, view: "after" });
+                  return;
+                }
+                const next = sortedNav[idx + 1];
+                if (!next) return;
+                const nextAfter = next.finalPath ?? next.previewPath;
+                setZoomedPhoto({
+                  beforeUrl: getImageUrl(next.originalPath),
+                  afterUrl: getImageUrl(nextAfter ?? null),
+                  name: next.originalName,
+                  isFinal: !!next.finalPath,
+                  view: "before",
+                  photoId: next.id,
+                });
+              } else {
+                if (isAfter) {
+                  setZoomedPhoto({ ...zoomedPhoto, view: "before" });
+                  return;
+                }
+                const prev = sortedNav[idx - 1];
+                if (!prev) return;
+                const prevAfter = prev.finalPath ?? prev.previewPath;
+                setZoomedPhoto({
+                  beforeUrl: getImageUrl(prev.originalPath),
+                  afterUrl: getImageUrl(prevAfter ?? null),
+                  name: prev.originalName,
+                  isFinal: !!prev.finalPath,
+                  view: prevAfter ? "after" : "before",
+                  photoId: prev.id,
+                });
+              }
             };
             return (
               <div className="relative flex items-center justify-center">
