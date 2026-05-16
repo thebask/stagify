@@ -776,8 +776,13 @@ export function JobDetails() {
           const isFinal = !!photo.finalPath;
           const photoBusy = photo.status === "analyzing" || photo.status === "finalizing";
           const photoQueued = isPhotoQueued(photo.id);
-          const photoLocked = photoBusy || photoQueued || isPhotoInRenderFlight(photo.id);
-          const canEditPhoto = !photoBusy && !photoQueued;
+          const jobBatchProcessing = job.status === "analyzing" || job.status === "finalizing";
+          const waitingForBatch =
+            jobBatchProcessing &&
+            (photo.status === "uploaded" ||
+              (job.status === "finalizing" && photo.status === "preview_ready" && photo.approved === 1 && !photo.finalPath));
+          const photoLocked = photoBusy || photoQueued || waitingForBatch || isPhotoInRenderFlight(photo.id);
+          const canEditPhoto = !photoBusy && !photoQueued && !waitingForBatch;
           return (
             <div
               key={photo.id}
@@ -805,6 +810,9 @@ export function JobDetails() {
                   )}
                   {photoQueued && !photoBusy && (
                     <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Queued</span>
+                  )}
+                  {waitingForBatch && !photoBusy && !photoQueued && (
+                    <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Waiting to start…</span>
                   )}
                 </div>
                 {canEditPhoto && (
@@ -891,7 +899,13 @@ export function JobDetails() {
                       <span className="text-xs text-destructive/80 max-w-md">{photo.errorMessage}</span>
                     </div>
                   )}
-                  {(photo.status === 'uploaded' || photo.status === 'error') && !photoQueued && (
+                  {waitingForBatch && (
+                    <div className="absolute inset-0 bg-amber-50/70 backdrop-blur-sm flex flex-col items-center justify-center">
+                      <Loader2 className="w-10 h-10 text-amber-700 animate-spin mb-2" />
+                      <span className="text-sm font-medium text-amber-900">Waiting to start…</span>
+                    </div>
+                  )}
+                  {(photo.status === 'uploaded' || photo.status === 'error') && !photoQueued && !waitingForBatch && (
                     <div className="absolute bottom-3 right-3">
                       <Button
                         size="sm"
