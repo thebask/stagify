@@ -4,8 +4,6 @@ import { db, jobs, photos } from "@workspace/db";
 import { CreateJobBody, UpdateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody, DeletePhotoPreviewVersionBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import {
-  runPreviewPipeline,
-  runFinalPipeline,
   downloadObjectToTemp,
   fileToDataUrl,
   improveUserNotes,
@@ -17,12 +15,13 @@ import {
   refundCredits,
   InsufficientCreditsError,
 } from "../lib/credits";
-
-// Pricing: HD final renders cost more than low-res previews, so they're
-// billed at a higher rate. Keep these in one place — search the codebase
-// before changing them; UI copy in landing.tsx / buy-credits-modal.tsx
-// must stay in sync.
-const FINAL_CREDIT_COST = 3;
+import {
+  FINAL_CREDIT_COST,
+  isPhotoCancelled,
+  processPhotoPreview,
+  processPhotoFinal,
+  runWithConcurrency,
+} from "../lib/photoPipeline";
 import { sendJobReadyEmail } from "../lib/email";
 
 async function maybeNotifyJobReady(
@@ -185,6 +184,16 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     return;
   }
   const normalized = storage.normalizeObjectEntityPath(parsed.data.originalPath);
+  // Bind-on-upload ownership check: the upload URL endpoint embeds the
+  // uploader's userId in the path (/objects/uploads/<userId>/<objectId>).
+  // Reject any path that isn't prefixed with the current user — otherwise
+  // an attacker who knows another user's object path could attach it to
+  // their own job and then read it via /storage/objects/*.
+  const expectedPrefix = `/objects/uploads/${req.userId!}/`;
+  if (!normalized.startsWith(expectedPrefix)) {
+    res.status(403).json({ error: "Object not owned by caller" });
+    return;
+  }
   const userNotes =
     typeof parsed.data.userNotes === "string"
       ? parsed.data.userNotes.trim().slice(0, 1000) || null
@@ -206,97 +215,6 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     .where(eq(jobs.id, id));
   res.status(201).json(created);
 });
-
-async function isJobCancelled(jobId: number, expected: "analyzing" | "finalizing") {
-  const [j] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
-  return !j || j.status !== expected;
-}
-
-// Photo-level cancellation check. The cancel endpoint flips in-flight photos
-// to status='error' with a "Staging canceled by user" message. This check
-// works for BOTH batch flows (where the job is in "analyzing") AND single-photo
-// regeneration (where the job stays in "previews_ready"), unlike
-// isJobCancelled which incorrectly treats the regen case as "cancelled".
-async function isPhotoCancelled(photoId: number): Promise<boolean> {
-  const [p] = await db
-    .select({ status: photos.status, errorMessage: photos.errorMessage })
-    .from(photos)
-    .where(eq(photos.id, photoId))
-    .limit(1);
-  if (!p) return true;
-  return p.status === "error" && p.errorMessage === "Staging canceled by user";
-}
-
-async function processPhotoPreview(photoId: number, userId: string) {
-  const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
-  if (!p) return;
-  if (await isPhotoCancelled(photoId)) {
-    await refundCredit(userId, `refund_preview_cancelled_pre:${photoId}`);
-    return;
-  }
-  await db
-    .update(photos)
-    .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
-    .where(eq(photos.id, photoId));
-  try {
-    const { vision, prompt, previewObjectPath } = await runPreviewPipeline(
-      storage,
-      p.originalPath,
-      p.userNotes,
-      {
-        getCommittedAccents: async (roomType) => {
-          const key = roomType.toLowerCase().trim();
-          const [j] = await db.select().from(jobs).where(eq(jobs.id, p.jobId)).limit(1);
-          const map = j?.stagingAccents ?? {};
-          return map[key] ?? null;
-        },
-        commitAccents: async (roomType, accents) => {
-          const key = roomType.toLowerCase().trim();
-          // Race-safe upsert via jsonb_set so concurrent photos of different
-          // room types don't clobber each other's entries.
-          await db.execute(sql`
-            UPDATE jobs
-            SET staging_accents = jsonb_set(
-              COALESCE(staging_accents, '{}'::jsonb),
-              ${'{' + key + '}'},
-              ${JSON.stringify(accents)}::jsonb,
-              true
-            ),
-            updated_at = now()
-            WHERE id = ${p.jobId}
-              AND NOT (COALESCE(staging_accents, '{}'::jsonb) ? ${key})
-          `);
-        },
-      },
-    );
-    if (await isPhotoCancelled(photoId)) {
-      await refundCredit(userId, `refund_preview_cancelled_post:${photoId}`);
-      return;
-    }
-    await db
-      .update(photos)
-      .set({
-        previewPath: previewObjectPath,
-        vision,
-        prompt,
-        status: "preview_ready",
-        approved: 0,
-        updatedAt: new Date(),
-      })
-      .where(eq(photos.id, photoId));
-  } catch (err) {
-    if (await isJobCancelled(p.jobId, "analyzing")) {
-      await refundCredit(userId, `refund_preview_cancelled:${photoId}`);
-      return;
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    await db
-      .update(photos)
-      .set({ status: "error", errorMessage: msg, updatedAt: new Date() })
-      .where(eq(photos.id, photoId));
-    await refundCredit(userId, `refund_preview_error:${photoId}`);
-  }
-}
 
 function parseId(raw: string | string[] | undefined): number | null {
   const s = Array.isArray(raw) ? raw[0] : raw;
@@ -385,6 +303,23 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     res.status(400).json({ error: "No photos to process" });
     return;
   }
+
+  // Atomic job claim: flip status="analyzing" only if NOT already processing.
+  // This is the gate that prevents a double-click / two-tabs race from
+  // double-charging the user. Charging happens AFTER the claim wins.
+  const previousStatus = job.status;
+  const claimedJob = await db
+    .update(jobs)
+    .set({ status: "analyzing", updatedAt: new Date() })
+    .where(
+      sql`${jobs.id} = ${id} AND ${jobs.userId} = ${userId} AND ${jobs.status} NOT IN ('analyzing','finalizing')`,
+    )
+    .returning({ id: jobs.id });
+  if (claimedJob.length === 0) {
+    res.status(409).json({ error: "Job already processing" });
+    return;
+  }
+
   // Charge credits up-front (1 per photo). Refund per-photo on failure/cancel.
   const charged: number[] = [];
   try {
@@ -393,7 +328,17 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
       charged.push(p.id);
     }
   } catch (err) {
-    for (const _ of charged) await refundCredit(userId, `refund_charge_failed`);
+    // Per-photo unique refund keys — refundCredits dedupes on
+    // (user_id, idempotency_key), so a constant key would silently drop all
+    // but the first refund and under-refund the user.
+    for (const photoId of charged) {
+      await refundCredit(userId, `refund_charge_failed:preview:${photoId}`);
+    }
+    // Revert the job back to its previous status since we never started.
+    await db
+      .update(jobs)
+      .set({ status: previousStatus, updatedAt: new Date() })
+      .where(eq(jobs.id, id));
     if (err instanceof InsufficientCreditsError) {
       res.status(402).json({ error: "Insufficient credits" });
       return;
@@ -401,18 +346,16 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     throw err;
   }
 
-  await db
-    .update(jobs)
-    .set({ status: "analyzing", updatedAt: new Date() })
-    .where(eq(jobs.id, id));
-
   const userEmail = req.userEmail;
   const baseUrl = getBaseUrl(req);
   void (async () => {
     try {
-      for (const p of targets) {
-        await processPhotoPreview(p.id, userId);
-      }
+      // Process up to 3 photos in parallel. The AI integrations proxy can
+      // handle small bursts; 3 is a conservative cap that still cuts a
+      // 30-photo job from ~15 min down to ~5 min.
+      await runWithConcurrency(targets, 3, (p) =>
+        processPhotoPreview(p.id, userId),
+      );
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const anyReady = refreshed.some(
         (p) => p.status === "preview_ready" || p.status === "final_ready",
@@ -434,48 +377,6 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
   const refreshed = await loadJobWithPhotos(id, userId);
   res.json(refreshed);
 });
-
-async function processPhotoFinal(photoId: number, userId: string) {
-  const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
-  if (!p || !p.previewPath) return;
-  if (await isPhotoCancelled(photoId)) {
-    await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled:${photoId}`);
-    return;
-  }
-  await db
-    .update(photos)
-    .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
-    .where(eq(photos.id, photoId));
-  try {
-    const { finalObjectPath } = await runFinalPipeline(
-      storage,
-      p.previewPath,
-    );
-    if (await isPhotoCancelled(photoId)) {
-      await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled_post:${photoId}`);
-      return;
-    }
-    await db
-      .update(photos)
-      .set({
-        finalPath: finalObjectPath,
-        status: "final_ready",
-        updatedAt: new Date(),
-      })
-      .where(eq(photos.id, photoId));
-  } catch (err) {
-    if (await isJobCancelled(p.jobId, "finalizing")) {
-      await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_cancelled:${photoId}`);
-      return;
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    await db
-      .update(photos)
-      .set({ status: "error", errorMessage: msg, updatedAt: new Date() })
-      .where(eq(photos.id, photoId));
-    await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_error:${photoId}`);
-  }
-}
 
 router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
@@ -501,6 +402,21 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     res.status(400).json({ error: "No approved photos to finalize" });
     return;
   }
+
+  // Atomic job claim before charging — prevents double-click double-charge.
+  const previousStatus = job.status;
+  const claimedJob = await db
+    .update(jobs)
+    .set({ status: "finalizing", updatedAt: new Date() })
+    .where(
+      sql`${jobs.id} = ${id} AND ${jobs.userId} = ${userId} AND ${jobs.status} NOT IN ('analyzing','finalizing')`,
+    )
+    .returning({ id: jobs.id });
+  if (claimedJob.length === 0) {
+    res.status(409).json({ error: "Job already processing" });
+    return;
+  }
+
   // Charge FINAL_CREDIT_COST credits per approved photo up-front.
   // Refunded per-photo by processPhotoFinal on failure or cancel.
   const chargedFinal: number[] = [];
@@ -510,26 +426,32 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
       chargedFinal.push(p.id);
     }
   } catch (err) {
-    for (const _ of chargedFinal) {
-      await refundCredits(userId, FINAL_CREDIT_COST, `refund_final_charge_failed`);
+    // Per-photo unique refund keys (see preview rollback above).
+    for (const photoId of chargedFinal) {
+      await refundCredits(
+        userId,
+        FINAL_CREDIT_COST,
+        `refund_final_charge_failed:${photoId}`,
+      );
     }
+    await db
+      .update(jobs)
+      .set({ status: previousStatus, updatedAt: new Date() })
+      .where(eq(jobs.id, id));
     if (err instanceof InsufficientCreditsError) {
       res.status(402).json({ error: "Insufficient credits" });
       return;
     }
     throw err;
   }
-  await db
-    .update(jobs)
-    .set({ status: "finalizing", updatedAt: new Date() })
-    .where(eq(jobs.id, id));
   const userEmail = req.userEmail;
   const baseUrl = getBaseUrl(req);
   void (async () => {
     try {
-      for (const p of targets) {
-        await processPhotoFinal(p.id, userId);
-      }
+      // Parallel pool, same cap as previews.
+      await runWithConcurrency(targets, 3, (p) =>
+        processPhotoFinal(p.id, userId),
+      );
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
       const next = finalsCount > 0 ? "finals_ready" : "error";
@@ -671,9 +593,13 @@ router.post(
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const { photo: p } = owned;
+    const { photo: p, job: parentJob } = owned;
     if (p.status === "analyzing" || p.status === "finalizing") {
       res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
+    if (parentJob.status === "analyzing" || parentJob.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
       return;
     }
 
@@ -763,9 +689,13 @@ router.post(
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const { photo: p } = owned;
+    const { photo: p, job: parentJob } = owned;
     if (p.status === "analyzing" || p.status === "finalizing") {
       res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
+    if (parentJob.status === "analyzing" || parentJob.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
       return;
     }
     if (p.approved !== 1 || !p.previewPath) {
@@ -858,9 +788,13 @@ router.post(
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const { photo: p } = owned;
+    const { photo: p, job: parentJob } = owned;
     if (p.status === "analyzing" || p.status === "finalizing") {
       res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
+    if (parentJob.status === "analyzing" || parentJob.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
       return;
     }
     if (p.status !== "uploaded" && p.status !== "error") {

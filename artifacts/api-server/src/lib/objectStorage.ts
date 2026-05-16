@@ -106,7 +106,23 @@ export class ObjectStorageService {
     return new Response(webStream, { headers });
   }
 
-  async getObjectEntityUploadURL(): Promise<string> {
+  // Internal upload URL for system-generated renders (AI previews/finals).
+  // These are written under /renders/<objectId> — not under the per-user
+  // /uploads/<userId>/ namespace — because they have no "uploader" user;
+  // access control is enforced by the DB join in /storage/objects/* against
+  // photos.previewPath/finalPath.
+  async getSystemRenderUploadURL(): Promise<string> {
+    const privateObjectDir = this.getPrivateObjectDir();
+    if (!privateObjectDir) {
+      throw new Error("PRIVATE_OBJECT_DIR not set");
+    }
+    const objectId = randomUUID();
+    const fullPath = `${privateObjectDir}/renders/${objectId}`;
+    const { bucketName, objectName } = parseObjectPath(fullPath);
+    return signObjectURL({ bucketName, objectName, method: "PUT", ttlSec: 900 });
+  }
+
+  async getObjectEntityUploadURL(userId: string): Promise<string> {
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -114,9 +130,14 @@ export class ObjectStorageService {
           "tool and set PRIVATE_OBJECT_DIR env var."
       );
     }
+    if (!userId) throw new Error("userId required for upload URL");
 
+    // Embed the uploader's userId in the object path. This binds object
+    // ownership at upload time so that POST /jobs/:id/photos can verify the
+    // caller owns the path they're claiming — preventing a different user
+    // from attaching someone else's uploaded photo to their own job.
     const objectId = randomUUID();
-    const fullPath = `${privateObjectDir}/uploads/${objectId}`;
+    const fullPath = `${privateObjectDir}/uploads/${userId}/${objectId}`;
 
     const { bucketName, objectName } = parseObjectPath(fullPath);
 

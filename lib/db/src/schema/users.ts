@@ -24,6 +24,11 @@ export const creditTransactions = pgTable(
     delta: integer("delta").notNull(),
     reason: text("reason").notNull(),
     stripeSessionId: text("stripe_session_id"),
+    // Application-supplied idempotency key for non-Stripe transactions
+    // (refunds, boot recovery). Unique when set; uniqueness scoped per user
+    // so two different users with the same `refund_preview_error:photo:42`
+    // key don't collide.
+    idempotencyKey: text("idempotency_key"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -32,6 +37,9 @@ export const creditTransactions = pgTable(
     stripeSessionIdUnique: uniqueIndex("credit_transactions_stripe_session_id_unique").on(
       t.stripeSessionId,
     ),
+    idempotencyKeyUnique: uniqueIndex(
+      "credit_transactions_user_idempotency_key_unique",
+    ).on(t.userId, t.idempotencyKey),
   }),
 );
 

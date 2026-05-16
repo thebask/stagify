@@ -287,14 +287,24 @@ export function NewJob() {
             </div>
 
             <div 
+              role="button"
+              tabIndex={0}
+              aria-label="Upload room photos. Drag files here or press Enter to choose from your device."
               className={cn(
                 "border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-colors duration-200 ease-in-out bg-white",
                 "hover:border-primary/50 hover:bg-primary/5",
+                "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
                 "flex flex-col items-center justify-center min-h-[240px]"
               )}
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
               data-testid="dropzone-upload"
             >
               <input

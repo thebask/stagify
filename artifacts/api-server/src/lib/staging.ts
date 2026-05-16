@@ -440,7 +440,7 @@ async function uploadBufferToStorage(
   buffer: Buffer,
   contentType = "image/png",
 ): Promise<string> {
-  const uploadURL = await storage.getObjectEntityUploadURL();
+  const uploadURL = await storage.getSystemRenderUploadURL();
   const res = await fetch(uploadURL, {
     method: "PUT",
     headers: { "Content-Type": contentType },

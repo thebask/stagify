@@ -1,0 +1,33 @@
+🔴 CRITICO (da sistemare subito)
+1. Le foto private sono accessibili a chiunque conosca il link
+La rotta che serve le immagini (/api/storage/objects/...) ha il controllo di sicurezza commentato. Chiunque indovinasse o ottenesse l'URL di una foto può scaricarla, anche se non è il proprietario. Per un servizio immobiliare dove gli agenti caricano foto di case di clienti, è un problema serio.
+
+2. Race condition sui crediti per click rapidi
+Le rotte generate-previews e generate-finals aggiornano lo stato del progetto prima di "bloccare" le singole foto. Se l'utente clicca due volte velocemente o se due tab fanno la stessa cosa, può capitare un doppio addebito di crediti o due pipeline che girano in parallelo sulla stessa foto.
+
+🟠 ALTO (importante ma non urgente)
+3. Crediti persi se il server si riavvia durante il lavoro
+Quando un'elaborazione fallisce, il rimborso del credito avviene nel codice di gestione errore. Se il server crasha o viene riavviato proprio in quel momento, l'utente ha pagato il credito ma non lo recupera.
+
+4. Addebito crediti + registrazione in 2 passi non atomici
+Aggiorniamo il saldo dell'utente e SOLO DOPO scriviamo la transazione nello storico. Se il secondo passaggio fallisce, il credito è scalato ma non c'è traccia per l'assistenza.
+
+5. Elaborazione foto in sequenza (lenta)
+In un progetto con 30 foto, la generazione va in fila una alla volta. Una foto lenta blocca tutte quelle dopo. Un progetto da 30 foto può richiedere ~15 minuti. Si può parallelizzare in piccoli batch.
+
+🟡 MEDIO
+6. Recupero crediti mancante dopo un riavvio
+Quando il server riparte e trova foto bloccate, le mette in errore — ma NON restituisce i crediti già scalati. Va aggiunto il rimborso automatico al boot.
+
+7. Webhook Stripe non transazionale
+Il controllo "questo pagamento è già stato registrato?" e l'accredito dei crediti sono separati. Se Stripe re-invia il webhook molto velocemente, in casi rari si potrebbero accreditare crediti due volte.
+
+8. File jobs.ts enorme (>1000 righe)
+Contiene tutto: rotte, business logic, gestione email, orchestrazione pipeline. Va spezzato in più file. È anche il file dove abbiamo appena trovato il bug isJobCancelled: in un file di queste dimensioni i bug si nascondono facilmente.
+
+🟢 BASSO
+9. ACL parzialmente implementata
+C'è tutta una struttura di controllo accessi (objectAcl.ts) che è scritta ma non funziona — un metodo importante lancia sempre un errore. Va finita o rimossa.
+
+10. Accessibilità del drag-and-drop
+Il box di upload non ha le etichette giuste per tastiera/screen reader. Quei warning "Missing aria-describedby" che vediamo nei log sono di lì.
