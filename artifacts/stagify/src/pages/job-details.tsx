@@ -37,6 +37,56 @@ const getImageUrl = (path: string | null) => {
   return `${import.meta.env.BASE_URL}api/storage${path}`;
 };
 
+// Playful Stagify-themed "we're working" messages that rotate while photos
+// are being generated. The whole UI is English; these are intentionally light
+// and a bit cheeky so the user is entertained while the AI does the heavy
+// lifting (~30s per photo).
+const STAGING_MESSAGES: string[] = [
+  "Stagifying the room… (yes, we made that a verb)",
+  "Fluffing the cushions",
+  "Politely asking the clutter to leave",
+  "Negotiating with a throw pillow",
+  "Convincing the sofa to look its best",
+  "Picking a plant that won't die in real life",
+  "Folding the towels just so",
+  "Aligning the verticals — no leaning towers in this listing",
+  "Asking the kitchen if it wants a fruit bowl",
+  "Choosing a tasteful piece of art (no clowns, promise)",
+  "Steaming the bedsheets in our imagination",
+  "Whispering 'editorial finish' to the camera",
+  "Telling the AI: no fantasy skies, please",
+  "Removing yesterday's pizza box",
+  "Buffing the countertops to magazine shine",
+  "Convincing the AI that beige can still be exciting",
+  "Pretending we always meant to put the lamp there",
+  "Politely dimming the harsh ceiling light",
+  "Sweeping under the rug (literally)",
+  "Stylist on duty: making your listing look hireable",
+  "Adding the smallest amount of art, like a Scandinavian would",
+  "Negotiating with the AI about how many plants is too many",
+];
+
+function useRotatingMessage(messages: string[], intervalMs = 3500): string {
+  const [idx, setIdx] = useState<number>(() => Math.floor(Math.random() * messages.length));
+  useEffect(() => {
+    const t = setInterval(() => setIdx((i) => (i + 1) % messages.length), intervalMs);
+    return () => clearInterval(t);
+  }, [messages.length, intervalMs]);
+  return messages[idx] ?? "";
+}
+
+function PhotoAnalyzingOverlay() {
+  const msg = useRotatingMessage(STAGING_MESSAGES);
+  return (
+    <div className="absolute inset-0 bg-background/60 backdrop-blur-sm flex flex-col items-center justify-center px-6 text-center">
+      <Loader2 className="w-10 h-10 text-primary animate-spin mb-3" />
+      <span key={msg} className="text-sm font-medium animate-in fade-in duration-300 max-w-xs">
+        {msg}
+      </span>
+    </div>
+  );
+}
+
 type PhotoNotesEditorProps = {
   photoId: number;
   jobId: number;
@@ -634,6 +684,22 @@ export function JobDetails() {
   const isProcessing = isAnalyzing || isFinalizing;
   const canMutatePhotos = !isProcessing;
 
+  // Top-level progress summary: how many photos are ready vs total, and how
+  // many are currently being staged or waiting their turn. Visible whenever
+  // there is any activity on the job (server-side processing OR a local queue
+  // of clicked photos awaiting their turn under MAX_CONCURRENT_RENDERS).
+  const totalPhotos = job.photos.length;
+  const readyPhotos = job.photos.filter(
+    (p) => p.status === "preview_ready" || p.status === "final_ready",
+  ).length;
+  const processingPhotos = job.photos.filter(
+    (p) => p.status === "analyzing" || p.status === "finalizing",
+  ).length;
+  const showProgressBar =
+    totalPhotos > 0 && (processingPhotos > 0 || queuedCount > 0 || inFlightCount > 0);
+  const progressPct = totalPhotos > 0 ? Math.round((readyPhotos / totalPhotos) * 100) : 0;
+  const rotatingHero = useRotatingMessage(STAGING_MESSAGES);
+
 
   return (
     <Layout>
@@ -655,6 +721,46 @@ export function JobDetails() {
                 ? `Max ${MAX_CONCURRENT_RENDERS} run at a time. Queued ones start automatically.`
                 : `Up to ${MAX_CONCURRENT_RENDERS} can run at the same time.`}
             </p>
+          </div>
+        </div>
+      )}
+      {showProgressBar && (
+        <div
+          className="mb-6 rounded-2xl border bg-white/70 backdrop-blur px-5 py-4 shadow-sm animate-in fade-in slide-in-from-top-2"
+          data-testid="job-progress-bar"
+        >
+          <div className="flex items-start sm:items-center justify-between gap-3 mb-3 flex-col sm:flex-row">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">
+                {readyPhotos} of {totalPhotos} photos ready
+                {processingPhotos > 0 && (
+                  <span className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    {processingPhotos} in progress
+                  </span>
+                )}
+                {queuedCount > 0 && (
+                  <span className="ml-2 text-xs font-medium text-amber-700">
+                    · {queuedCount} queued
+                  </span>
+                )}
+              </p>
+              <p
+                key={rotatingHero}
+                className="text-xs text-muted-foreground italic mt-0.5 animate-in fade-in duration-300"
+              >
+                {rotatingHero}
+              </p>
+            </div>
+            <span className="text-2xl font-serif text-primary shrink-0 tabular-nums">
+              {progressPct}%
+            </span>
+          </div>
+          <div className="w-full h-2 bg-primary/10 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-primary transition-all duration-700 ease-out"
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
         </div>
       )}
@@ -779,7 +885,7 @@ export function JobDetails() {
           <div className="inline-flex w-16 h-16 bg-white rounded-full items-center justify-center shadow-sm mb-4">
             <Wand2 className="w-8 h-8 text-primary animate-pulse" />
           </div>
-          <h3 className="text-xl font-serif mb-2">Our AI is staging your rooms</h3>
+          <h3 className="text-xl font-serif mb-2">{rotatingHero}</h3>
           <p className="text-muted-foreground max-w-lg mx-auto mb-5">
             We're clearing clutter, correcting perspective, and selecting furniture that brings out each space. This takes about a minute per photo.
           </p>
@@ -944,10 +1050,7 @@ export function JobDetails() {
                     className="absolute inset-0 w-full h-full object-contain"
                   />
                   {photo.status === 'analyzing' && (
-                    <div className="absolute inset-0 bg-background/60 backdrop-blur-sm flex flex-col items-center justify-center">
-                      <Loader2 className="w-10 h-10 text-primary animate-spin mb-2" />
-                      <span className="text-sm font-medium">Our AI is staging this room...</span>
-                    </div>
+                    <PhotoAnalyzingOverlay />
                   )}
                   {photo.status === 'error' && (
                     <div className="absolute inset-0 bg-destructive/10 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
