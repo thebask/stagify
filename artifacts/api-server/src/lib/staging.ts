@@ -643,25 +643,10 @@ export async function runPreviewPipeline(
     const dataUrl = await fileToDataUrl(filePath, contentType);
     const vision = await analyzePhoto(dataUrl, userNotes);
 
-    // Pre-rectification: rotate the source mathematically to make architectural
-    // verticals truly vertical BEFORE handing the image to the AI editor. The
-    // diffusion-style image edit endpoint is poor at perspective rectification,
-    // so we do the camera-roll correction deterministically here. The vision
-    // step returns a signed tiltAngleDegrees estimate; small angles (<0.6°) or
-    // implausibly large ones (>15°) are skipped.
-    let workingFilePath = filePath;
-    let workingContentType = contentType;
-    const tiltAngle = typeof vision.tiltAngleDegrees === "number" ? vision.tiltAngleDegrees : 0;
-    try {
-      const rectified = await rectifyTiltToFile(filePath, tiltAngle);
-      if (rectified) {
-        workingFilePath = rectified.filePath;
-        workingContentType = rectified.contentType;
-        logger.info({ id, tiltAngle }, "Pre-rectified source tilt before staging");
-      }
-    } catch (err) {
-      logger.warn({ err, id, tiltAngle }, "Tilt pre-rectification failed; using original source");
-    }
+    // Tilt rectification removed by request — let the AI editor handle
+    // perspective on its own from the original source.
+    const workingFilePath = filePath;
+    const workingContentType = contentType;
 
     // Per-project, per-room accent consistency: if another photo of the same
     // room already locked in a set of accents, reuse them. Otherwise pick a
