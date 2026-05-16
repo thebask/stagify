@@ -67,7 +67,7 @@ const STAGING_MESSAGES: string[] = [
   "Negotiating with the AI about how many plants is too many",
 ];
 
-function useRotatingMessage(messages: string[], intervalMs = 3500): string {
+function useRotatingMessage(messages: string[], intervalMs = 7000): string {
   const [idx, setIdx] = useState<number>(() => Math.floor(Math.random() * messages.length));
   useEffect(() => {
     const t = setInterval(() => setIdx((i) => (i + 1) % messages.length), intervalMs);
