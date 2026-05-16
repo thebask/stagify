@@ -106,7 +106,20 @@ OUTPUT SPECIFICATION (target: U.S. real-estate MLS / portal use, Miami-grade qua
 
 export async function analyzePhoto(
   imageDataUrl: string,
+  userNotes?: string | null,
 ): Promise<VisionAnalysis> {
+  const trimmedNotes = (userNotes ?? "").trim();
+  const userNotesHint = trimmedNotes
+    ? `
+
+CRITICAL — USER OVERRIDE: the real-estate agent who took this photo gave the following instruction about a specific detail in this image (the instruction may be written in their own language — Italian, Spanish, French, etc. — interpret it carefully): «${trimmedNotes}».
+
+Because of this instruction, the elements mentioned by the user MUST be described with extra precision in your JSON output. In particular:
+  · Identify the exact element(s) the user is talking about in this specific photo (e.g. if they mention "the closet door" → find which door in the image is the closet door and describe it).
+  · Add that element to "fixedElements" and "hardwareToPreserve" with a very detailed description (panel style, color, handle position, frame profile, exact placement), so the downstream staging model reproduces it identically.
+  · Mention it explicitly in "architecture" as well.
+The user instruction overrides any default rule about minor edits to that detail: the element MUST be reproduced EXACTLY as in the source photo, pixel-faithful, no redesign, no relocation, no substitution.`
+    : "";
   const completion = await openai.chat.completions.create({
     model: "gpt-5.4",
     max_completion_tokens: 2000,
@@ -115,14 +128,16 @@ export async function analyzePhoto(
       {
         role: "system",
         content:
-          "You are a professional real-estate photo stylist analyzing photos for AI virtual staging. Be precise, concrete, and stick strictly to what is visible. Output ONLY a JSON object matching the requested schema, in English.",
+          "You are a professional real-estate photo stylist analyzing photos for AI virtual staging. Be precise, concrete, and stick strictly to what is visible. Output ONLY a JSON object matching the requested schema, in English. If the user provides specific instructions about a detail in the photo, treat those instructions as the highest priority and reflect them in the JSON fields.",
       },
       {
         role: "user",
         content: [
           {
             type: "text",
-            text: `Analyze this photo of a real-estate room (taken with a smartphone, often cluttered). Return a JSON object with EXACTLY these keys:
+            text: `Analyze this photo of a real-estate room (taken with a smartphone, often cluttered).${userNotesHint}
+
+Return a JSON object with EXACTLY these keys:
 
 {
   "roomType": "bedroom | living room | kitchen | bathroom | dining room | hallway | outdoor terrace | studio | etc.",
@@ -237,12 +252,23 @@ export function buildPrompt(
 Final consistency check before producing the image: every wall opening, every piece of hardware, every kept furniture item, every built-in shelf must be in the same place and have the same shape as in the source photo. If anything has changed shape or position, fix it before outputting.`;
 
   const trimmedNotes = (userNotes ?? "").trim();
-  const userNotesLine = trimmedNotes
-    ? `User-specified instructions for this photo (high priority — apply these on top of everything above, but never violate the architectural and realism constraints): ${trimmedNotes}`
+  // The user note is the single most important instruction for THIS specific
+  // photo. It's a manual override from the agent who knows the property. We
+  // place it BOTH at the very top (so it sets the frame for everything below)
+  // and at the very end (as the final mandatory check before the model emits
+  // the image). The text may be in any language — the editor model is
+  // multilingual, but we wrap it with English emphasis tokens so the priority
+  // signal is unambiguous.
+  const userNotesTopLine = trimmedNotes
+    ? `USER OVERRIDE — HIGHEST PRIORITY FOR THIS PHOTO. The real-estate agent who knows this property has explicitly instructed the following (the instruction may be in their native language — interpret it carefully and follow it literally): «${trimmedNotes}». This instruction takes precedence over every default rule that would change or restyle the specific detail it refers to. The element described by the user MUST be reproduced EXACTLY as it appears in the source photo (same shape, same material, same finish, same position, same proportions, pixel-faithful), even if it looks dated or imperfect. Do not "improve" it, do not redesign it, do not move it, do not substitute it.`
+    : "";
+  const userNotesFinalCheckLine = trimmedNotes
+    ? `FINAL USER-OVERRIDE CHECK before emitting the image: re-read the user instruction («${trimmedNotes}») and verify that the specific element it refers to is in the output exactly as in the source photo. If it is not, fix it before outputting.`
     : "";
 
   return [
     FIXED_PREAMBLE,
+    userNotesTopLine,
     perspectiveLine,
     transformLine,
     hardwareLine,
@@ -252,7 +278,7 @@ Final consistency check before producing the image: every wall opening, every pi
     stagingLine,
     lightingLine,
     finalLine,
-    userNotesLine,
+    userNotesFinalCheckLine,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -563,7 +589,7 @@ export async function runPreviewPipeline(
   );
   try {
     const dataUrl = await fileToDataUrl(filePath, contentType);
-    const vision = await analyzePhoto(dataUrl);
+    const vision = await analyzePhoto(dataUrl, userNotes);
 
     // Pre-rectification: rotate the source mathematically to make architectural
     // verticals truly vertical BEFORE handing the image to the AI editor. The
