@@ -322,7 +322,7 @@ async function rectifyTiltToFile(
   angleDegrees: number,
 ): Promise<{ filePath: string; contentType: string } | null> {
   const abs = Math.abs(angleDegrees);
-  if (!Number.isFinite(angleDegrees) || abs < 0.6 || abs > 15) return null;
+  if (!Number.isFinite(angleDegrees) || abs < 1.5 || abs > 15) return null;
 
   const baseMeta = await sharp(filePath).rotate().metadata();
   const w = baseMeta.width ?? 0;

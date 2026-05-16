@@ -245,7 +245,7 @@ export function JobDetails() {
     }
   };
 
-  const MAX_CONCURRENT_RENDERS = 5;
+  const MAX_CONCURRENT_RENDERS = 10;
   const renderInFlightRef = useRef<Set<number>>(new Set());
   const renderQueueRef = useRef<Array<{ photoId: number; label: string; run: () => Promise<unknown> }>>([]);
   const [queueVersion, setQueueVersion] = useState(0);
