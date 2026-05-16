@@ -712,6 +712,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Photo"
+  /photos/{id}/delete-preview-version:
+    post:
+      operationId: deletePhotoPreviewVersion
+      tags: [jobs]
+      summary: Remove a single previous preview version from this photo's history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestorePreviewBody"
+      responses:
+        "200":
+          description: Updated photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
 
 components:
   schemas:

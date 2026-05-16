@@ -2778,3 +2778,91 @@ export const useRestorePhotoPreview = <
 > => {
   return useMutation(getRestorePhotoPreviewMutationOptions(options));
 };
+
+/**
+ * @summary Remove a single previous preview version from this photo's history
+ */
+export const getDeletePhotoPreviewVersionUrl = (id: number) => {
+  return `/api/photos/${id}/delete-preview-version`;
+};
+
+export const deletePhotoPreviewVersion = async (
+  id: number,
+  restorePreviewBody: RestorePreviewBody,
+  options?: RequestInit,
+): Promise<Photo> => {
+  return customFetch<Photo>(getDeletePhotoPreviewVersionUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(restorePreviewBody),
+  });
+};
+
+export const getDeletePhotoPreviewVersionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePhotoPreviewVersion>>,
+    TError,
+    { id: number; data: BodyType<RestorePreviewBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deletePhotoPreviewVersion>>,
+  TError,
+  { id: number; data: BodyType<RestorePreviewBody> },
+  TContext
+> => {
+  const mutationKey = ["deletePhotoPreviewVersion"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deletePhotoPreviewVersion>>,
+    { id: number; data: BodyType<RestorePreviewBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return deletePhotoPreviewVersion(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeletePhotoPreviewVersionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deletePhotoPreviewVersion>>
+>;
+export type DeletePhotoPreviewVersionMutationBody =
+  BodyType<RestorePreviewBody>;
+export type DeletePhotoPreviewVersionMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove a single previous preview version from this photo's history
+ */
+export const useDeletePhotoPreviewVersion = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePhotoPreviewVersion>>,
+    TError,
+    { id: number; data: BodyType<RestorePreviewBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deletePhotoPreviewVersion>>,
+  TError,
+  { id: number; data: BodyType<RestorePreviewBody> },
+  TContext
+> => {
+  return useMutation(getDeletePhotoPreviewVersionMutationOptions(options));
+};

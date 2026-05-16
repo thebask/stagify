@@ -7,6 +7,7 @@ import {
   useGeneratePhotoPreview,
   useGeneratePhotoFinal,
   useApprovePhoto,
+  useDeletePhotoPreviewVersion,
   useRegeneratePhotoPreview,
   useRestorePhotoPreview,
   useDeletePhoto,
@@ -279,6 +280,7 @@ export function JobDetails() {
   const approvePhoto = useApprovePhoto();
   const regeneratePreview = useRegeneratePhotoPreview();
   const restorePreview = useRestorePhotoPreview();
+  const deletePreviewVersion = useDeletePhotoPreviewVersion();
   const deletePhoto = useDeletePhoto();
   const addPhoto = useAddJobPhoto();
   const cancelJob = useCancelJob();
@@ -561,6 +563,17 @@ export function JobDetails() {
       toast({ title: "Version restored", description: "This version is now the current preview." });
     } catch (e) {
       toast({ variant: "destructive", title: "Error", description: "Could not restore this version." });
+    }
+  };
+
+  const handleDeletePreviewVersion = async (photoId: number, previewPath: string) => {
+    if (!confirm("Discard this version? It will be removed from the history.")) return;
+    try {
+      await deletePreviewVersion.mutateAsync({ id: photoId, data: { previewPath } });
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      toast({ title: "Version discarded" });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error", description: "Could not discard this version." });
     }
   };
 
@@ -1152,17 +1165,29 @@ export function JobDetails() {
                               <Maximize2 className="w-4 h-4 text-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRestorePreview(photo.id, path)}
-                            disabled={photoBusy || restorePreview.isPending}
-                            className="inline-flex items-center justify-center gap-1 w-32 text-[11px] font-medium px-2 py-1 rounded-md border border-primary/30 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Make this version the current preview"
-                            data-testid={`btn-restore-${photo.id}-${version}`}
-                          >
-                            <Undo2 className="w-3 h-3" />
-                            Use this one
-                          </button>
+                          <div className="flex gap-1 w-32">
+                            <button
+                              type="button"
+                              onClick={() => handleRestorePreview(photo.id, path)}
+                              disabled={photoBusy || restorePreview.isPending}
+                              className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md border border-primary/30 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title="Make this version the current preview"
+                              data-testid={`btn-restore-${photo.id}-${version}`}
+                            >
+                              <Undo2 className="w-3 h-3" />
+                              Use this
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePreviewVersion(photo.id, path)}
+                              disabled={photoBusy || deletePreviewVersion.isPending}
+                              className="inline-flex items-center justify-center px-2 py-1 rounded-md border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title="Discard this version"
+                              data-testid={`btn-discard-version-${photo.id}-${version}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
                       ))}
                   </div>

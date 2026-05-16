@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
-import { CreateJobBody, UpdateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
+import { CreateJobBody, UpdateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody, DeletePhotoPreviewVersionBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import {
   runPreviewPipeline,
@@ -956,6 +956,50 @@ router.post(
         previewPath: target,
         previousPreviews: nextHistory,
         approved: 0,
+        updatedAt: new Date(),
+      })
+      .where(eq(photos.id, id))
+      .returning();
+    res.json(updated);
+  },
+);
+
+// Drop a single previous-preview version from a photo's history (without
+// promoting it). The user just doesn't want to see that variant anymore.
+router.post(
+  "/photos/:id/delete-preview-version",
+  async (req: Request, res: Response) => {
+    const id = parseId(req.params.id);
+    if (id === null) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const parsed = DeletePhotoPreviewVersionBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid body" });
+      return;
+    }
+    const owned = await loadOwnedPhoto(id, req.userId!);
+    if (!owned) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const { photo: p, job } = owned;
+    if (job.status === "analyzing" || job.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
+      return;
+    }
+    const history = Array.isArray(p.previousPreviews) ? p.previousPreviews : [];
+    const target = parsed.data.previewPath;
+    if (!history.includes(target)) {
+      res.status(400).json({ error: "previewPath is not in this photo's history" });
+      return;
+    }
+    const nextHistory = history.filter((x) => x !== target);
+    const [updated] = await db
+      .update(photos)
+      .set({
+        previousPreviews: nextHistory,
         updatedAt: new Date(),
       })
       .where(eq(photos.id, id))
