@@ -38,6 +38,7 @@ export interface VisionAnalysis {
   isOutdoor: boolean;
   tiltDirection: "clockwise" | "counterclockwise" | "none";
   tiltSeverity: "none" | "slight" | "moderate" | "strong";
+  tiltAngleDegrees: number;
   verticalReferenceLines: string[];
   horizontalReferenceLines: string[];
   recommendedStaging: string[];
@@ -136,6 +137,7 @@ export async function analyzePhoto(
   "isOutdoor": "true if the scene is outdoors (terrace, balcony, garden, pool area, exterior of the building, patio, rooftop) or shows a substantial amount of exterior elements (sky, vegetation, sea, pool); false for fully indoor rooms",
   "tiltDirection": "look at the architectural verticals in the photo (building corners, window frames, door jambs, columns, lampposts). If the TOPS of those vertical lines lean to the RIGHT relative to the bottoms, output 'clockwise' (the camera was rotated CCW, so the scene appears tilted CW and needs to be rotated CCW to fix). If the tops lean to the LEFT, output 'counterclockwise'. If verticals are already perfectly vertical, output 'none'.",
   "tiltSeverity": "estimate how much the image is tilted: 'none' (perfectly straight), 'slight' (1-2 degrees, barely noticeable), 'moderate' (3-6 degrees, clearly visible), 'strong' (7+ degrees, obvious tilt)",
+  "tiltAngleDegrees": "SIGNED numeric estimate of the camera-roll angle of the source photo, in degrees, that the post-processor needs to rotate the image by to make architectural verticals perfectly vertical. POSITIVE values mean the source is tilted clockwise (tops of verticals lean to the RIGHT) and the post-processor should rotate the image COUNTER-CLOCKWISE by that amount. NEGATIVE values mean the source is tilted counter-clockwise and the post-processor should rotate CLOCKWISE. Use 0.0 when the source is perfectly level. Typical range: -12.0 to +12.0. Always provide a numeric estimate, not a string. Estimate to one decimal place by mentally aligning a vertical reference (window frame, door jamb, building corner) with the image's left/right edges.",
   "verticalReferenceLines": ["list 2-5 specific elements visible in the photo that MUST appear as perfectly vertical lines in the output (e.g. 'left edge of the white apartment building', 'right side of the kitchen window frame', 'metal pole of the streetlight on the left'). Be concrete and visual — name what is in this exact photo."],
   "horizontalReferenceLines": ["list 2-5 specific elements that MUST appear as perfectly horizontal lines in the output (e.g. 'top of the kitchen countertop', 'baseline of the balconies on the building', 'horizon where the sea meets the sky', 'top edge of the back of the sofa'). Concrete and visual."],
   "recommendedStaging": ["3-6 specific tasteful staging additions or restylings appropriate for this room (e.g., styled bedding, curated bookshelf with 5 books and a vase, framed art, indoor plant, neatly folded towels). Only suggest items that can be PLACED on existing surfaces or hung on existing walls — never anything that would require redesigning built-in furniture or moving fixed elements."],
@@ -308,6 +310,58 @@ async function downloadObjectToTemp(
 // so portrait phone shots stay portrait and landscape shots stay landscape,
 // then center-crop the generated image to a clean 16:9 / 9:16 / 1:1 aspect ratio.
 type GenSize = "1024x1024" | "1536x1024" | "1024x1536";
+
+// Geometric pre-rectification using sharp.
+// Rotates the source by -angleDegrees (so a CW-tilted source becomes level),
+// then center-crops the largest axis-aligned rectangle of the same aspect
+// ratio that fits inside the rotated image. This removes the rotation-induced
+// white borders without warping the content. We write the result into the
+// same tmp directory as the source so the existing cleanup() handles it.
+async function rectifyTiltToFile(
+  filePath: string,
+  angleDegrees: number,
+): Promise<{ filePath: string; contentType: string } | null> {
+  const abs = Math.abs(angleDegrees);
+  if (!Number.isFinite(angleDegrees) || abs < 0.6 || abs > 15) return null;
+
+  const baseMeta = await sharp(filePath).rotate().metadata();
+  const w = baseMeta.width ?? 0;
+  const h = baseMeta.height ?? 0;
+  if (!w || !h) return null;
+
+  const theta = (abs * Math.PI) / 180;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const k = w / h;
+  // Largest same-aspect axis-aligned rectangle inside the rotated image:
+  //   constraints (W = k·H):
+  //     W·cosθ + H·sinθ ≤ w  →  H ≤ w / (k·cosθ + sinθ)
+  //     W·sinθ + H·cosθ ≤ h  →  H ≤ h / (k·sinθ + cosθ)
+  const Hmax = Math.min(w / (k * cos + sin), h / (k * sin + cos));
+  const newH = Math.max(1, Math.floor(Hmax));
+  const newW = Math.max(1, Math.floor(newH * k));
+
+  // sharp.rotate(angle): positive angles rotate CLOCKWISE. We want to rotate
+  // CCW for a CW-tilted source → pass -angleDegrees.
+  const rotated = await sharp(filePath)
+    .rotate() // honor EXIF first
+    .rotate(-angleDegrees, { background: { r: 255, g: 255, b: 255, alpha: 1 } })
+    .toBuffer({ resolveWithObject: true });
+
+  const RW = rotated.info.width;
+  const RH = rotated.info.height;
+  const cropW = Math.min(newW, RW);
+  const cropH = Math.min(newH, RH);
+  const left = Math.max(0, Math.floor((RW - cropW) / 2));
+  const top = Math.max(0, Math.floor((RH - cropH) / 2));
+
+  const outPath = filePath.replace(/(\.[^.]+)?$/, "") + "_rect.png";
+  await sharp(rotated.data)
+    .extract({ left, top, width: cropW, height: cropH })
+    .png()
+    .toFile(outPath);
+  return { filePath: outPath, contentType: "image/png" };
+}
 
 async function pickSizeForSource(
   filePath: string,
@@ -511,6 +565,26 @@ export async function runPreviewPipeline(
     const dataUrl = await fileToDataUrl(filePath, contentType);
     const vision = await analyzePhoto(dataUrl);
 
+    // Pre-rectification: rotate the source mathematically to make architectural
+    // verticals truly vertical BEFORE handing the image to the AI editor. The
+    // diffusion-style image edit endpoint is poor at perspective rectification,
+    // so we do the camera-roll correction deterministically here. The vision
+    // step returns a signed tiltAngleDegrees estimate; small angles (<0.6°) or
+    // implausibly large ones (>15°) are skipped.
+    let workingFilePath = filePath;
+    let workingContentType = contentType;
+    const tiltAngle = typeof vision.tiltAngleDegrees === "number" ? vision.tiltAngleDegrees : 0;
+    try {
+      const rectified = await rectifyTiltToFile(filePath, tiltAngle);
+      if (rectified) {
+        workingFilePath = rectified.filePath;
+        workingContentType = rectified.contentType;
+        logger.info({ id, tiltAngle }, "Pre-rectified source tilt before staging");
+      }
+    } catch (err) {
+      logger.warn({ err, id, tiltAngle }, "Tilt pre-rectification failed; using original source");
+    }
+
     // Per-project, per-room accent consistency: if another photo of the same
     // room already locked in a set of accents, reuse them. Otherwise pick a
     // small allowed list from this photo's vision (or fall back to defaults)
@@ -537,10 +611,10 @@ export async function runPreviewPipeline(
     }
 
     const prompt = buildPrompt(vision, userNotes, accents);
-    const { size, targetRatio } = await pickSizeForSource(filePath);
+    const { size, targetRatio } = await pickSizeForSource(workingFilePath);
     const rawBuffer = await editImageBuffer(
-      filePath,
-      contentType,
+      workingFilePath,
+      workingContentType,
       prompt,
       size,
       "low",
