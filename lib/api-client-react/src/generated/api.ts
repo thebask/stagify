@@ -34,6 +34,8 @@ import type {
   ErrorEnvelope,
   ExportAccount200,
   HealthStatus,
+  ImproveNotesBody,
+  ImproveNotesResponse,
   Job,
   JobWithPhotos,
   ListCreditTransactionsParams,
@@ -2262,6 +2264,93 @@ export const useUpdatePhoto = <
   TContext
 > => {
   return useMutation(getUpdatePhotoMutationOptions(options));
+};
+
+/**
+ * @summary Use AI to rewrite the user's note for this photo into a concrete, visually-anchored instruction
+ */
+export const getImprovePhotoNotesUrl = (id: number) => {
+  return `/api/photos/${id}/improve-notes`;
+};
+
+export const improvePhotoNotes = async (
+  id: number,
+  improveNotesBody: ImproveNotesBody,
+  options?: RequestInit,
+): Promise<ImproveNotesResponse> => {
+  return customFetch<ImproveNotesResponse>(getImprovePhotoNotesUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(improveNotesBody),
+  });
+};
+
+export const getImprovePhotoNotesMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof improvePhotoNotes>>,
+    TError,
+    { id: number; data: BodyType<ImproveNotesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof improvePhotoNotes>>,
+  TError,
+  { id: number; data: BodyType<ImproveNotesBody> },
+  TContext
+> => {
+  const mutationKey = ["improvePhotoNotes"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof improvePhotoNotes>>,
+    { id: number; data: BodyType<ImproveNotesBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return improvePhotoNotes(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ImprovePhotoNotesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof improvePhotoNotes>>
+>;
+export type ImprovePhotoNotesMutationBody = BodyType<ImproveNotesBody>;
+export type ImprovePhotoNotesMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Use AI to rewrite the user's note for this photo into a concrete, visually-anchored instruction
+ */
+export const useImprovePhotoNotes = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof improvePhotoNotes>>,
+    TError,
+    { id: number; data: BodyType<ImproveNotesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof improvePhotoNotes>>,
+  TError,
+  { id: number; data: BodyType<ImproveNotesBody> },
+  TContext
+> => {
+  return useMutation(getImprovePhotoNotesMutationOptions(options));
 };
 
 /**

@@ -526,6 +526,23 @@ export const UpdatePhotoResponse = zod.object({
 });
 
 /**
+ * @summary Use AI to rewrite the user's note for this photo into a concrete, visually-anchored instruction
+ */
+export const ImprovePhotoNotesParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const improvePhotoNotesBodyDraftMax = 1000;
+
+export const ImprovePhotoNotesBody = zod.object({
+  draft: zod.string().max(improvePhotoNotesBodyDraftMax).nullish(),
+});
+
+export const ImprovePhotoNotesResponse = zod.object({
+  improved: zod.string(),
+});
+
+/**
  * @summary Run vision analysis + low-quality preview generation for a single photo
  */
 export const GeneratePhotoPreviewParams = zod.object({

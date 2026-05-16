@@ -94,6 +94,15 @@ export interface UpdatePhotoBody {
   userNotes?: string | null;
 }
 
+export interface ImproveNotesBody {
+  /** @maxLength 1000 */
+  draft?: string | null;
+}
+
+export interface ImproveNotesResponse {
+  improved: string;
+}
+
 export interface ApprovePhotoBody {
   approved: boolean;
 }

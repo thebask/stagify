@@ -23,6 +23,8 @@ export * from "./creditTransaction";
 export * from "./errorEnvelope";
 export * from "./exportAccount200";
 export * from "./healthStatus";
+export * from "./improveNotesBody";
+export * from "./improveNotesResponse";
 export * from "./job";
 export * from "./jobWithPhotos";
 export * from "./listCreditTransactionsParams";

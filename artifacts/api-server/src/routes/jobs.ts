@@ -3,7 +3,13 @@ import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
 import { CreateJobBody, UpdateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
-import { runPreviewPipeline, runFinalPipeline } from "../lib/staging";
+import {
+  runPreviewPipeline,
+  runFinalPipeline,
+  downloadObjectToTemp,
+  fileToDataUrl,
+  improveUserNotes,
+} from "../lib/staging";
 import {
   chargeCredit,
   refundCredit,
@@ -584,6 +590,36 @@ router.patch("/photos/:id", async (req: Request, res: Response) => {
     .where(eq(photos.id, id))
     .returning();
   res.json(updated);
+});
+
+router.post("/photos/:id/improve-notes", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const owned = await loadOwnedPhoto(id, req.userId!);
+  if (!owned) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const { photo } = owned;
+  const draft = typeof req.body?.draft === "string" ? req.body.draft : (photo.userNotes ?? "");
+  const storage = new ObjectStorageService();
+  const { filePath, cleanup, contentType } = await downloadObjectToTemp(
+    storage,
+    photo.originalPath,
+  );
+  try {
+    const dataUrl = await fileToDataUrl(filePath, contentType);
+    const improved = await improveUserNotes(dataUrl, draft);
+    res.json({ improved });
+  } catch (err) {
+    req.log.error({ err, photoId: id }, "improve-notes failed");
+    res.status(500).json({ error: "Could not improve the note" });
+  } finally {
+    cleanup();
+  }
 });
 
 router.post("/photos/:id/approve", async (req: Request, res: Response) => {

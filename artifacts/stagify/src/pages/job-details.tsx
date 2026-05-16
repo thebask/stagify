@@ -16,6 +16,7 @@ import {
   useAddJobPhoto,
   useCancelJob,
   useUpdatePhoto,
+  useImprovePhotoNotes,
   getGetJobQueryKey,
 } from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
@@ -24,7 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const updatePhoto = useUpdatePhoto();
+  const improveNotes = useImprovePhotoNotes();
   const [value, setValue] = useState(initialNotes ?? "");
   const [open, setOpen] = useState(!!(initialNotes && initialNotes.trim().length > 0));
   const lastSavedRef = useRef<string>(initialNotes ?? "");
@@ -73,6 +75,37 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
       toast({ title: "Instructions saved", description: "They'll be applied on the next generation." });
     } catch {
       toast({ variant: "destructive", title: "Error", description: "Could not save instructions." });
+    }
+  };
+
+  const handleImprove = async () => {
+    try {
+      const res = await improveNotes.mutateAsync({
+        id: photoId,
+        data: { draft: value },
+      });
+      const improved = (res?.improved ?? "").trim();
+      if (!improved) {
+        toast({ variant: "destructive", title: "No suggestion", description: "The AI didn't return anything to use." });
+        return;
+      }
+      setValue(improved.slice(0, 1000));
+      // Persist immediately so the next generation uses the improved version.
+      try {
+        await updatePhoto.mutateAsync({
+          id: photoId,
+          data: { userNotes: improved.slice(0, 1000) },
+        });
+        lastSavedRef.current = improved.slice(0, 1000);
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+      } catch {
+        // Saving failed but the improved text is still in the textarea; the
+        // user can blur to retry. Don't toast an error here — the main action
+        // succeeded.
+      }
+      toast({ title: "Improved", description: "Review the suggestion and edit if needed." });
+    } catch {
+      toast({ variant: "destructive", title: "Could not improve", description: "Please try again." });
     }
   };
 
@@ -137,16 +170,34 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
         value={value}
         onChange={(e) => setValue(e.target.value.slice(0, 1000))}
         onBlur={save}
-        disabled={disabled || updatePhoto.isPending}
+        disabled={disabled || updatePhoto.isPending || improveNotes.isPending}
         rows={2}
         placeholder="e.g. use a Scandinavian style, leave the bookcase empty, add a green velvet sofa…"
         className="w-full text-sm rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 resize-none disabled:opacity-60"
         data-testid={`input-notes-${photoId}`}
       />
-      <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Sparkles className="w-3 h-3 text-primary/70" />
-        Added on top of the AI prompt. Saved when you click outside the field. Applied on the next generation.
-      </p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Sparkles className="w-3 h-3 text-primary/70" />
+          Added on top of the AI prompt. Saved when you click outside the field. Applied on the next generation.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={handleImprove}
+          disabled={disabled || improveNotes.isPending || updatePhoto.isPending}
+          className="shrink-0 h-7 px-2.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
+          data-testid={`btn-improve-notes-${photoId}`}
+        >
+          {improveNotes.isPending ? (
+            <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+          ) : (
+            <WandSparkles className="w-3.5 h-3.5 mr-1.5" />
+          )}
+          Improve prompt
+        </Button>
+      </div>
     </div>
   );
 }

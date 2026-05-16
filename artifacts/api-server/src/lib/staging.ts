@@ -299,7 +299,7 @@ function extFromContentType(ct: string | undefined): string {
   }
 }
 
-async function downloadObjectToTemp(
+export async function downloadObjectToTemp(
   storage: ObjectStorageService,
   objectPath: string,
 ): Promise<{ filePath: string; cleanup: () => void; contentType: string }> {
@@ -449,12 +449,64 @@ async function uploadBufferToStorage(
   return storage.normalizeObjectEntityPath(uploadURL);
 }
 
-async function fileToDataUrl(
+export async function fileToDataUrl(
   filePath: string,
   contentType: string,
 ): Promise<string> {
   const buf = await fs.promises.readFile(filePath);
   return `data:${contentType};base64,${buf.toString("base64")}`;
+}
+
+/**
+ * Rewrite a free-form user note about a single photo into a concise, concrete,
+ * visually-anchored instruction that the downstream staging pipeline can act
+ * on reliably. The model sees the actual photo plus the user's draft and is
+ * asked to identify the specific visual element the user is referring to and
+ * make the instruction unambiguous. Returns the rewritten text in the SAME
+ * language the user wrote.
+ */
+export async function improveUserNotes(
+  imageDataUrl: string,
+  currentNotes: string,
+): Promise<string> {
+  const trimmed = currentNotes.trim();
+  const completion = await openai.chat.completions.create({
+    model: "gpt-5.4",
+    max_completion_tokens: 600,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content:
+          "You help real-estate agents write clear, concrete instructions to an AI virtual-staging model. You see the actual photo of the room and the agent's draft note. Rewrite the note so it is short, visually anchored, and unambiguous: identify which exact element of the photo the agent is talking about, describe it visually (position, color, shape, material), and use directive language. Return ONLY a JSON object: {\"improved\": \"...\"}. The improved text MUST be in the SAME language as the agent's draft (Italian, English, Spanish, French, etc.). Keep it under 280 characters. Do not invent details that are not visible in the photo. If the draft is empty, suggest 1-2 short example instructions appropriate for the room shown.",
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `Agent's draft note for this photo: «${trimmed || "(empty)"}».
+
+Rewrite it as a concrete, visually-anchored instruction. Examples of good outputs:
+  · «Preserve the closet door to the right of the fridge exactly as in the original: same flat white panel, same chrome handle, same position.»
+  · «Mantieni la porta a soffietto bianca a destra del frigorifero identica all'originale, senza modificarne forma o maniglia.»
+  · «Keep the dark wood floor — do not change it to light oak.»
+
+Return JSON: {"improved": "..."}.`,
+          },
+          { type: "image_url", image_url: { url: imageDataUrl } },
+        ],
+      },
+    ],
+  });
+  const content = completion.choices[0]?.message?.content ?? "{}";
+  try {
+    const parsed = JSON.parse(content) as { improved?: unknown };
+    const improved = typeof parsed.improved === "string" ? parsed.improved.trim() : "";
+    return improved.slice(0, 1000);
+  } catch {
+    return trimmed;
+  }
 }
 
 function pickEditModel(): string {

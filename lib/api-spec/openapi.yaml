@@ -562,6 +562,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /photos/{id}/improve-notes:
+    post:
+      operationId: improvePhotoNotes
+      tags: [jobs]
+      summary: Use AI to rewrite the user's note for this photo into a concrete, visually-anchored instruction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImproveNotesBody"
+      responses:
+        "200":
+          description: Improved note text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImproveNotesResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /photos/{id}/generate-preview:
     post:
       operationId: generatePhotoPreview
@@ -848,6 +878,19 @@ components:
           type: string
           nullable: true
           maxLength: 1000
+    ImproveNotesBody:
+      type: object
+      properties:
+        draft:
+          type: string
+          nullable: true
+          maxLength: 1000
+    ImproveNotesResponse:
+      type: object
+      required: [improved]
+      properties:
+        improved:
+          type: string
     ApprovePhotoBody:
       type: object
       required: [approved]
