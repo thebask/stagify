@@ -1090,9 +1090,9 @@ export function JobDetails() {
                       </span>
                       <div>
                         <p className="font-serif text-lg text-foreground">
-                          {older.length} older photo{older.length === 1 ? "" : "s"}
+                          {older.length} other photo{older.length === 1 ? "" : "s"}
                         </p>
-                        <p className="text-xs text-muted-foreground">Click to expand and view all earlier photos in this project.</p>
+                        <p className="text-xs text-muted-foreground">Click to expand and view the other photos in this project.</p>
                       </div>
                     </div>
                     <div className="hidden sm:flex items-center gap-2">
