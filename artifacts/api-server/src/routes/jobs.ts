@@ -659,10 +659,10 @@ router.post(
       res.status(409).json({ error: "Photo is already being generated" });
       return;
     }
-    await db
-      .update(jobs)
-      .set({ status: "analyzing", updatedAt: new Date() })
-      .where(eq(jobs.id, p.jobId));
+    // NOTE: do NOT flip jobs.status to "analyzing" here — this is a single-photo
+    // regeneration, not a batch. Other photos in the same job must stay in
+    // their previous state so the UI does not show "Waiting to start…" on them.
+    // The job status is normalized at the end of the pipeline if needed.
     void (async () => {
       try {
         await processPhotoPreview(id, userId);
@@ -753,10 +753,10 @@ router.post(
       res.status(409).json({ error: "Photo is already being generated" });
       return;
     }
-    await db
-      .update(jobs)
-      .set({ status: "finalizing", updatedAt: new Date() })
-      .where(eq(jobs.id, p.jobId));
+    // NOTE: do NOT flip jobs.status to "finalizing" here — this is a single-photo
+    // HD render, not a batch. Other photos in the same job must stay in their
+    // previous state so the UI does not show "Waiting to start…" on them.
+    // The job status is normalized at the end of the pipeline if needed.
     void (async () => {
       try {
         await processPhotoFinal(id, userId);
@@ -839,10 +839,10 @@ router.post(
       res.status(409).json({ error: "Photo is already being generated" });
       return;
     }
-    await db
-      .update(jobs)
-      .set({ status: "analyzing", updatedAt: new Date() })
-      .where(eq(jobs.id, p.jobId));
+    // NOTE: do NOT flip jobs.status to "analyzing" here — this is a single-photo
+    // analyze, not a batch. Other photos in the same job must stay in their
+    // previous state so the UI does not show "Waiting to start…" on them.
+    // The job status is normalized at the end of the pipeline if needed.
 
     void (async () => {
       try {
