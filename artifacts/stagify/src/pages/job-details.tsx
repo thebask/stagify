@@ -236,6 +236,7 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
           type="button"
           size="sm"
           variant="outline"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={handleImprove}
           disabled={disabled || improveNotes.isPending || updatePhoto.isPending}
           className="shrink-0 h-7 px-2.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
