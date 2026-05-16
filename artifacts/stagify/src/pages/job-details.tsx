@@ -428,6 +428,7 @@ export function JobDetails() {
   const [uploading, setUploading] = useState(false);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ beforeUrl: string; afterUrl: string | null; name: string; isFinal: boolean; view: "before" | "after" } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [photoOrientation, setPhotoOrientation] = useState<Record<number, "portrait" | "landscape" | "square">>({});
   const dragDepthRef = useRef(0);
 
   const handleGeneratePreviews = async () => {
@@ -1009,7 +1010,10 @@ export function JobDetails() {
 
               {hasComparison ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-border">
-                  <div className="relative bg-muted aspect-[4/3]">
+                  <div className={cn(
+                    "relative bg-muted",
+                    photoOrientation[photo.id] === "portrait" ? "aspect-[3/4]" : "aspect-[4/3]",
+                  )}>
                     <button
                       type="button"
                       onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "before" })}
@@ -1021,6 +1025,13 @@ export function JobDetails() {
                         src={getImageUrl(photo.originalPath)}
                         alt="Before"
                         className="absolute inset-0 w-full h-full object-contain"
+                        onLoad={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.naturalWidth || !img.naturalHeight) return;
+                          const ratio = img.naturalWidth / img.naturalHeight;
+                          const orientation = ratio > 1.05 ? "landscape" : ratio < 0.95 ? "portrait" : "square";
+                          setPhotoOrientation((prev) => prev[photo.id] === orientation ? prev : { ...prev, [photo.id]: orientation });
+                        }}
                       />
                       <div className="absolute inset-0 bg-black/0 group-hover/zoom:bg-black/20 transition-colors flex items-center justify-center">
                         <div className="bg-white/90 text-foreground rounded-full p-2.5 opacity-0 group-hover/zoom:opacity-100 transition-opacity shadow-lg">
@@ -1030,7 +1041,10 @@ export function JobDetails() {
                     </button>
                     <div className="absolute top-3 left-3 bg-black/60 text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase pointer-events-none">Before</div>
                   </div>
-                  <div className="relative bg-muted aspect-[4/3]">
+                  <div className={cn(
+                    "relative bg-muted",
+                    photoOrientation[photo.id] === "portrait" ? "aspect-[3/4]" : "aspect-[4/3]",
+                  )}>
                     <button
                       type="button"
                       onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "after" })}
