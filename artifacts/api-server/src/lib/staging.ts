@@ -52,7 +52,9 @@ This is a virtual staging task on a REAL property. The architecture and every bu
 3) add a FEW small, light staging accents to help the viewer read the space (see "STAGING ACCENTS" rule below),
 4) clean and improve light, color, perspective.
 
-STAGING ACCENTS — required (you MUST apply this, do not skip it):
+STAGING ACCENTS — required for residential rooms; SKIP for already-furnished common areas:
+- DO NOT add any accents in already-furnished, already-functional spaces such as: gym / fitness room, bar, restaurant, café, hotel lobby, condo lobby, lounge, reception, co-working area, conference / meeting room, spa, sauna, hammam, pool area with full equipment, game room, cinema room, kids' play area, business center. These rooms already read as functional — just clean, tidy, level the perspective, and improve light. Adding plants/towels/hangers there is WRONG.
+- For RESIDENTIAL rooms (bedroom, living room, kitchen, bathroom, dining, hallway, closet, studio, home office, residential balcony/patio) the rule below applies:
 - You MUST add 1–3 small, light staging accents per photo to help the viewer read the space. An empty bathroom with zero accents, an empty closet with zero hangers, or an empty kitchen counter with nothing on it is a FAILED staging — always add at least one or two appropriate small accents.
 - ALLOWED accents (pick what fits the room): a single framed artwork on a wall, 1 small potted plant on the floor or a shelf, a few books or small objects on an existing shelf, a few neatly folded towels in a bathroom, a few hangers with neutral-color clothing inside an empty wardrobe/closet, a small vase, a candle, a tray on an existing surface, a bowl with fruit on a kitchen counter, a small basket on a shelf.
 - FORBIDDEN — never invent any of these if they are not already in the source: beds, mattresses, headboards, sofas, armchairs, dining tables, dining chairs, desks, dressers, nightstands, wardrobes, bookcases, rugs, large carpets, floor lamps, table lamps, ceiling lights, TVs, large appliances, kitchen islands, bar stools, outdoor tables, outdoor chairs, outdoor sofas, sun loungers, umbrellas, hammocks, fire pits.
@@ -79,13 +81,16 @@ Apply professional photographic realism:
 - use realistic materials with subtle micro-imperfections (grain, slight wear, gentle reflections), never plastic, glossy or CGI-perfect surfaces;
 - shoot at the equivalent of a 24mm full-frame architectural lens, with corrected verticals, no fisheye distortion, no extreme wide-angle stretching.
 
-CRITICAL — PERSPECTIVE AND GEOMETRY CORRECTION (mandatory, overrides any "preserve as-is" intuition):
-The source is a phone snapshot and almost always has tilted verticals, a leaning horizon, keystone distortion (buildings/walls leaning inward or outward), and a non-level framing. You MUST output a professionally rectified image:
-- ALL vertical edges (building corners, walls, window frames, door frames, columns, lampposts, furniture legs, balcony railings) must be perfectly vertical (parallel to the image's left/right edges). No leaning, no convergence, no tilt.
-- The horizon line and any horizontal architectural edges (rooflines, balcony floors, cabinet tops, baseboards, countertops, the sea/ground horizon) must be perfectly horizontal (parallel to the image's top/bottom edges). No slanting.
-- Apply digital perspective rectification as a real architectural photographer would in post (tilt-shift / lens-correction style). Straighten verticals first, then level horizontals.
-- "Preserve architecture exactly" means preserve the SHAPE, MATERIALS, COUNT and POSITION of architectural elements — it does NOT mean preserve a tilted camera angle. Re-frame the geometry so the building stands straight and level.
-- Do not introduce new distortion, do not crop out important content, do not warp objects unnaturally — just present the same scene as if shot with a level, rectified architectural lens.
+CRITICAL — PERSPECTIVE AND GEOMETRY CORRECTION (this is the #1 priority, more important than anything else; overrides any "preserve as-is" intuition):
+The source is a phone snapshot and almost always has tilted verticals, a leaning horizon, keystone distortion (walls/windows/doors leaning inward or outward), and a non-level framing. The most common failure of AI staging is reproducing the source's crooked geometry — DO NOT do that. You MUST output a professionally rectified image, as if shot with a true tilt-shift architectural lens on a perfectly level tripod:
+- ALL vertical edges in the scene (building corners, wall edges, window frames, door frames, columns, beams, lampposts, furniture legs, balcony railings, treadmill uprights, gym-machine columns, mirror edges, cabinet edges) must end up perfectly vertical — exactly parallel to the image's left and right edges. ZERO lean. ZERO keystone convergence. ZERO tilt. If the source shows them leaning, you MUST straighten them.
+- ALL horizontal architectural edges (ceiling lines, floor-to-wall junctions, baseboards, crown moldings, cabinet tops, countertops, window/door top edges, balcony floors, the sea/ground horizon) must end up perfectly horizontal — exactly parallel to the image's top and bottom edges. ZERO slant.
+- Mentally drop a virtual plumb line on every vertical reference and a virtual spirit level on every horizontal reference; if anything is off by more than ~0.5°, FIX IT. The viewer should be unable to tell the source was a hand-held phone shot.
+- Apply aggressive digital perspective rectification, in this order: (1) straighten verticals first via vertical-keystone correction, (2) then level horizontals via rotation, (3) then re-frame as needed. Do not be timid — over-correct slightly rather than under-correct.
+- "Preserve architecture exactly" means preserve the SHAPE, MATERIALS, COUNT and POSITION of architectural elements — it does NOT mean preserve a tilted camera angle, a slanted floor, or leaning walls. Re-frame the geometry so the building stands straight and level.
+- It is acceptable to crop a small amount of the original edges to achieve clean verticals and horizontals. What is NOT acceptable is leaving the result looking crooked like the source.
+- Do not introduce new distortion, do not warp objects unnaturally — just present the same scene as if shot with a level, rectified architectural lens.
+SELF-CHECK before finishing: scan the output mentally edge to edge. If any vertical leans or any horizontal slants, redo the rectification. A crooked output is a FAILED output.
 
 OUTPUT SPECIFICATION (target: U.S. real-estate MLS / portal use, Miami-grade quality reference):
 - Render as a JPG-quality photorealistic image, landscape orientation, 3:2 or 4:3 aspect ratio when the source allows, equivalent to a 16–24mm wide-angle architectural lens, with corrected verticals (no fisheye).
@@ -149,10 +154,14 @@ Be specific. Mention real materials, colors, items. The hardwareToPreserve list 
   return JSON.parse(content) as VisionAnalysis;
 }
 
+// committedAccents semantics:
+//   undefined / null  → first photo of this room type, ask the AI to add 1–3 accents
+//   "none"            → explicit "do not add any accents" (already-furnished common area)
+//   string[]          → use this exact list (committed by an earlier photo of the same room)
 export function buildPrompt(
   v: VisionAnalysis,
   userNotes?: string | null,
-  committedAccents?: string[] | null,
+  committedAccents?: string[] | "none" | null,
 ): string {
   const transformLine = `Transform this ${v.roomType} into a clean, high-end editorial interior design photograph, while keeping the architecture (${v.architecture}) UNCHANGED, the position AND exact appearance of fixed elements (${v.fixedElements.join(", ") || "none"}) UNCHANGED, and the position AND exact appearance of: ${v.furnitureToKeep.join(", ") || "the existing furniture"}, ALL unchanged. Do not redesign, restyle, reshape, or substitute any of the listed furniture: keep the same silhouette, same color, same material, same proportions, same number of components (legs, drawers, shelves, panels).`;
 
@@ -175,10 +184,14 @@ export function buildPrompt(
   // means another photo of the SAME room type in the SAME project already used
   // these specific accents — we MUST reuse the same items so the project feels
   // consistent across photos.
-  const committed = (committedAccents ?? []).filter((s) => typeof s === "string" && s.trim().length > 0);
-  const stagingLine = committed.length
-    ? `Staging accents — REQUIRED and FIXED for this project. Other photos of the same ${v.roomType} in this project already use these EXACT staging accents, and you MUST add the same items to this photo, with the same color/material/style, so the project feels consistent: ${committed.map((s) => `"${s}"`).join("; ")}. Match them as closely as possible (same colors, same materials, same count, same placement style). Do NOT add any additional accents beyond this list, and do NOT replace them with different items. DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no table, no chairs). Each accent must look photorealistic and naturally placed, and never cover any built-in element.`
-    : `Staging accents — REQUIRED (apply the STAGING ACCENTS rule from the preamble). You MUST add 1–3 small, light accents appropriate for this ${v.roomType}: e.g. a single framed wall art, 1 small potted plant, a few books on an existing shelf, a few folded towels (bathroom), a few hangers with neutral-color clothes (empty wardrobe/closet), a bowl of fruit (kitchen counter), a small basket. An empty room with zero accents is unacceptable — always add at least 1–2 small accents that fit the room. DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no table, no chairs). Each accent must look photorealistic, be naturally placed, and never replace or cover any built-in element.`;
+  const committed = Array.isArray(committedAccents)
+    ? committedAccents.filter((s) => typeof s === "string" && s.trim().length > 0)
+    : null;
+  const stagingLine = committedAccents === "none"
+    ? `Staging accents — DO NOT add any. This ${v.roomType} is an already-furnished common / functional space (e.g. gym, bar, lobby, lounge, restaurant, spa). Keep it exactly as the source shows: no extra plants, no extra towels, no extra art, no extra hangers, no extra books, no extra bowls. Your only job here is to tidy any clutter, fix the perspective, level the verticals/horizontals, and clean the lighting and color.`
+    : committed && committed.length
+      ? `Staging accents — REQUIRED and FIXED for this project. Other photos of the same ${v.roomType} in this project already use these EXACT staging accents, and you MUST add the same items to this photo, with the same color/material/style, so the project feels consistent: ${committed.map((s) => `"${s}"`).join("; ")}. Match them as closely as possible (same colors, same materials, same count, same placement style). Do NOT add any additional accents beyond this list, and do NOT replace them with different items. DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no table, no chairs). Each accent must look photorealistic and naturally placed, and never cover any built-in element.`
+      : `Staging accents — REQUIRED (apply the STAGING ACCENTS rule from the preamble). You MUST add 1–3 small, light accents appropriate for this ${v.roomType}: e.g. a single framed wall art, 1 small potted plant, a few books on an existing shelf, a few folded towels (bathroom), a few hangers with neutral-color clothes (empty wardrobe/closet), a bowl of fruit (kitchen counter), a small basket. An empty room with zero accents is unacceptable — always add at least 1–2 small accents that fit the room. DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no table, no chairs). Each accent must look photorealistic, be naturally placed, and never replace or cover any built-in element.`;
 
   const lightingLine = v.isOutdoor
     ? `Lighting and color (OUTDOOR scene): ${v.lightingConditions}. Render this as a bright, sunny, vibrant outdoor real-estate photograph. Use clear blue sky (deeper, more saturated blue, not washed out), lush vivid green vegetation (rich, saturated greens — grass, hedges, palms, trees), warm sunlit highlights, and crisp, clean light typical of a sunny day at the property. Color treatment should feel like a high-end Sotheby's / Christie's outdoor listing photo: punchy, alive, premium, with elevated saturation and contrast in the natural elements (sky, water, foliage), while keeping skin tones and architecture realistic. Avoid: dull, hazy, flat, washed-out, or overcast color treatment; gray skies; muted greens; desaturated look. Keep shadows clean and natural, not crushed.`
@@ -450,6 +463,23 @@ function filterToAllowedAccents(items: string[] | null | undefined): string[] {
   return out;
 }
 
+const COMMON_AREA_KEYWORDS = [
+  "gym", "fitness", "workout", "weight room",
+  "bar", "restaurant", "café", "cafe", "dining hall",
+  "lobby", "reception", "foyer", "entrance hall",
+  "lounge", "club",
+  "conference", "meeting room", "boardroom", "co-working", "coworking", "business center",
+  "spa", "sauna", "hammam", "steam room", "wellness",
+  "pool deck", "pool area", "swimming pool",
+  "game room", "billiard", "cinema", "theater room", "screening room",
+  "kids' play", "kids play", "playroom",
+];
+
+function isCommonArea(roomType: string): boolean {
+  const r = (roomType ?? "").toLowerCase();
+  return COMMON_AREA_KEYWORDS.some((k) => r.includes(k));
+}
+
 function defaultAccentsFor(roomType: string): string[] {
   const r = (roomType ?? "").toLowerCase();
   if (r.includes("bath")) return ["2-3 neatly folded white cotton towels stacked on an existing surface", "a small green potted plant on the counter"];
@@ -486,20 +516,24 @@ export async function runPreviewPipeline(
     // small allowed list from this photo's vision (or fall back to defaults)
     // and commit it.
     const roomType = (vision.roomType ?? "").trim() || "room";
-    let accents: string[] = [];
-    try {
-      const existing = await hooks?.getCommittedAccents?.(roomType);
-      if (existing && existing.length > 0) {
-        accents = existing;
-      } else {
-        const picked = filterToAllowedAccents(vision.recommendedStaging);
-        accents = picked.length > 0 ? picked : defaultAccentsFor(roomType);
-        await hooks?.commitAccents?.(roomType, accents);
+    const commonArea = isCommonArea(roomType);
+    let accents: string[] | "none" = commonArea ? "none" : [];
+    if (!commonArea) {
+      try {
+        const existing = await hooks?.getCommittedAccents?.(roomType);
+        if (existing && existing.length > 0) {
+          accents = existing;
+        } else {
+          const picked = filterToAllowedAccents(vision.recommendedStaging);
+          const chosen = picked.length > 0 ? picked : defaultAccentsFor(roomType);
+          accents = chosen;
+          await hooks?.commitAccents?.(roomType, chosen);
+        }
+      } catch (err) {
+        logger.warn({ err, roomType }, "Accent persistence failed; using ad-hoc accents");
+        const fallback = filterToAllowedAccents(vision.recommendedStaging);
+        accents = fallback.length === 0 ? defaultAccentsFor(roomType) : fallback;
       }
-    } catch (err) {
-      logger.warn({ err, roomType }, "Accent persistence failed; using ad-hoc accents");
-      accents = filterToAllowedAccents(vision.recommendedStaging);
-      if (accents.length === 0) accents = defaultAccentsFor(roomType);
     }
 
     const prompt = buildPrompt(vision, userNotes, accents);
