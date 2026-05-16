@@ -1055,6 +1055,12 @@ export function JobDetails() {
                         Virtually staged photo
                       </div>
                     )}
+                    {photo.status === 'analyzing' && (
+                      <PhotoAnalyzingOverlay />
+                    )}
+                    {photo.status === 'finalizing' && (
+                      <PhotoAnalyzingOverlay />
+                    )}
                   </div>
                 </div>
               ) : (
