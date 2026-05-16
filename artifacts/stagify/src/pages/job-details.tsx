@@ -336,11 +336,17 @@ export function JobDetails() {
   };
 
   const handleGeneratePhotoPreview = (photoId: number) => {
+    // Optimistic: flip the photo to 'analyzing' immediately so the button is
+    // replaced by the spinner the moment the user clicks, instead of waiting
+    // for the server round-trip.
+    patchPhotoInCache(photoId, { status: "analyzing", errorMessage: null });
     enqueueRender(photoId, "Analyze", async () => {
       try {
         await generatePhotoPreview.mutateAsync({ id: photoId });
         queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
       } catch (e) {
+        // Roll back optimistic state.
+        patchPhotoInCache(photoId, { status: "uploaded" });
         const status = (e as { response?: { status?: number } })?.response?.status;
         if (status === 402) {
           toast({ variant: "destructive", title: "Out of credits", description: "Buy more credits to continue." });
