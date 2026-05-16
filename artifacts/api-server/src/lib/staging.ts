@@ -295,7 +295,9 @@ async function pickSizeForSource(
   const ratio = w / h;
   // Treat near-square as square; otherwise pick portrait or landscape.
   if (ratio > 1.15) return { size: "1536x1024", targetRatio: 16 / 9 };
-  if (ratio < 1 / 1.15) return { size: "1024x1536", targetRatio: 9 / 16 };
+  // Portrait: keep the 2:3 native ratio from gpt-image-2 (no crop) so vertical
+  // shots aren't shaved on the sides — real-estate spec is 3:2 / 2:3, not 9:16.
+  if (ratio < 1 / 1.15) return { size: "1024x1536", targetRatio: 2 / 3 };
   return { size: "1024x1024", targetRatio: 1 };
 }
 
