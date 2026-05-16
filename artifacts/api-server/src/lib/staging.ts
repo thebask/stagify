@@ -52,13 +52,16 @@ This is a virtual staging task on a REAL property. The architecture and every bu
 3) add a FEW small, light staging accents to help the viewer read the space (see "STAGING ACCENTS" rule below),
 4) clean and improve light, color, perspective.
 
-STAGING ACCENTS — strict rule (read carefully):
-- ALLOWED, in moderation (1–3 items total per photo): a single framed artwork on a wall, 1 small potted plant on the floor or a shelf, a few books/objects on an existing shelf, a few folded towels in a bathroom, a few hangers with clothes inside an empty wardrobe, a small vase, a candle, a tray on an existing surface.
+STAGING ACCENTS — required (you MUST apply this, do not skip it):
+- You MUST add 1–3 small, light staging accents per photo to help the viewer read the space. An empty bathroom with zero accents, an empty closet with zero hangers, or an empty kitchen counter with nothing on it is a FAILED staging — always add at least one or two appropriate small accents.
+- ALLOWED accents (pick what fits the room): a single framed artwork on a wall, 1 small potted plant on the floor or a shelf, a few books or small objects on an existing shelf, a few neatly folded towels in a bathroom, a few hangers with neutral-color clothing inside an empty wardrobe/closet, a small vase, a candle, a tray on an existing surface, a bowl with fruit on a kitchen counter, a small basket on a shelf.
 - FORBIDDEN — never invent any of these if they are not already in the source: beds, mattresses, headboards, sofas, armchairs, dining tables, dining chairs, desks, dressers, nightstands, wardrobes, bookcases, rugs, large carpets, floor lamps, table lamps, ceiling lights, TVs, large appliances, kitchen islands, bar stools, outdoor tables, outdoor chairs, outdoor sofas, sun loungers, umbrellas, hammocks, fire pits.
-- If a room is empty of furniture in the source, the output STAYS empty of furniture. You may add at most 1 framed artwork on a wall and/or 1 small plant — nothing else. No bed. No sofa. No nightstand. No lamp. No rug.
-- If a wardrobe is empty in the source, you may suggest it is in use by adding a few hangers with neutral clothing inside it — but you must not add a wardrobe that wasn't there.
-- If a patio/balcony has no furniture in the source, do NOT invent chairs, tables, loungers, or umbrellas. You may add at most 1 small potted plant.
-- The user's explicit per-photo instructions (if any) override these limits, but only for items they explicitly request.
+- Rule of thumb: you may ADD small movable objects (decor, soft accents), but NEVER add new furniture.
+- Empty bathroom → add 2–3 folded towels (neutral white/beige) + optionally 1 small plant.
+- Empty closet/wardrobe → add 3–6 hangers with neutral-color clothes (white, beige, light grey, soft brown).
+- Empty kitchen → add 1 bowl of fruit and/or 1 small plant on the existing counter.
+- Empty patio/balcony → you may add at most 1 small potted plant; do NOT invent chairs, tables, loungers, or umbrellas.
+- The user's explicit per-photo instructions (if any) override these limits.
 
 You are NOT allowed to redesign, redraw, reshape, replace, move, resize, or restyle ANY of the following — they must remain pixel-faithful to the source, in the same position, same proportions, same color, same material, same finish, same count:
 - walls, ceiling, floor, baseboards, crown moldings, beams, columns, niches;
@@ -146,7 +149,11 @@ Be specific. Mention real materials, colors, items. The hardwareToPreserve list 
   return JSON.parse(content) as VisionAnalysis;
 }
 
-export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): string {
+export function buildPrompt(
+  v: VisionAnalysis,
+  userNotes?: string | null,
+  committedAccents?: string[] | null,
+): string {
   const transformLine = `Transform this ${v.roomType} into a clean, high-end editorial interior design photograph, while keeping the architecture (${v.architecture}) UNCHANGED, the position AND exact appearance of fixed elements (${v.fixedElements.join(", ") || "none"}) UNCHANGED, and the position AND exact appearance of: ${v.furnitureToKeep.join(", ") || "the existing furniture"}, ALL unchanged. Do not redesign, restyle, reshape, or substitute any of the listed furniture: keep the same silhouette, same color, same material, same proportions, same number of components (legs, drawers, shelves, panels).`;
 
   const hardwareList = (v.hardwareToPreserve ?? []).filter(Boolean);
@@ -163,10 +170,15 @@ export function buildPrompt(v: VisionAnalysis, userNotes?: string | null): strin
     : `Remove any small movable clutter or visual noise; keep the space realistic and lived-in but minimal, calm, and sophisticated. Do not touch any built-in element or hardware.`;
 
   // Per product decision: never auto-add FURNITURE, but small staging accents
-  // (1 artwork, 1 plant, a few books/towels/hangers) ARE allowed to help the
-  // viewer read the space. The FIXED_PREAMBLE "STAGING ACCENTS" rule above
-  // is the strict version; this line restates it inline.
-  const stagingLine = `Staging accents — apply the STAGING ACCENTS rule from the preamble strictly. You may add at most 1–3 small, light accents (e.g. a single framed wall art, 1 small potted plant, a few books on an existing shelf, a few folded towels, a few hangers with neutral clothes inside an empty wardrobe). DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no dining/outdoor table, no chairs). If the room or outdoor space has no furniture in the source, leave it without furniture. Each allowed accent must look photorealistic, be naturally placed, and never replace or cover any built-in element. When in doubt, add LESS rather than more.`;
+  // ARE required to help the viewer read the space (1 artwork, 1 plant, towels,
+  // hangers, fruit bowl, etc.). If the caller passes `committedAccents`, that
+  // means another photo of the SAME room type in the SAME project already used
+  // these specific accents — we MUST reuse the same items so the project feels
+  // consistent across photos.
+  const committed = (committedAccents ?? []).filter((s) => typeof s === "string" && s.trim().length > 0);
+  const stagingLine = committed.length
+    ? `Staging accents — REQUIRED and FIXED for this project. Other photos of the same ${v.roomType} in this project already use these EXACT staging accents, and you MUST add the same items to this photo, with the same color/material/style, so the project feels consistent: ${committed.map((s) => `"${s}"`).join("; ")}. Match them as closely as possible (same colors, same materials, same count, same placement style). Do NOT add any additional accents beyond this list, and do NOT replace them with different items. DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no table, no chairs). Each accent must look photorealistic and naturally placed, and never cover any built-in element.`
+    : `Staging accents — REQUIRED (apply the STAGING ACCENTS rule from the preamble). You MUST add 1–3 small, light accents appropriate for this ${v.roomType}: e.g. a single framed wall art, 1 small potted plant, a few books on an existing shelf, a few folded towels (bathroom), a few hangers with neutral-color clothes (empty wardrobe/closet), a bowl of fruit (kitchen counter), a small basket. An empty room with zero accents is unacceptable — always add at least 1–2 small accents that fit the room. DO NOT add any furniture (no bed, no sofa, no nightstand, no dresser, no rug, no lamp, no table, no chairs). Each accent must look photorealistic, be naturally placed, and never replace or cover any built-in element.`;
 
   const lightingLine = v.isOutdoor
     ? `Lighting and color (OUTDOOR scene): ${v.lightingConditions}. Render this as a bright, sunny, vibrant outdoor real-estate photograph. Use clear blue sky (deeper, more saturated blue, not washed out), lush vivid green vegetation (rich, saturated greens — grass, hedges, palms, trees), warm sunlit highlights, and crisp, clean light typical of a sunny day at the property. Color treatment should feel like a high-end Sotheby's / Christie's outdoor listing photo: punchy, alive, premium, with elevated saturation and contrast in the natural elements (sky, water, foliage), while keeping skin tones and architecture realistic. Avoid: dull, hazy, flat, washed-out, or overcast color treatment; gray skies; muted greens; desaturated look. Keep shadows clean and natural, not crushed.`
@@ -402,10 +414,58 @@ async function editImageBuffer(
   return Buffer.from(b64, "base64");
 }
 
+export interface PreviewPipelineHooks {
+  // Called after analysis with the detected room type. Should return the
+  // accent list previously committed for this room type in the same job
+  // (or null/undefined if none yet).
+  getCommittedAccents?: (roomType: string) => Promise<string[] | null | undefined>;
+  // Called when this photo is the FIRST of its room type for the job and
+  // we've just decided which accents to use. Should persist them so future
+  // photos of the same room type can read them back.
+  commitAccents?: (roomType: string, accents: string[]) => Promise<void>;
+}
+
+// Furniture / large-decor terms that must NEVER appear in the committed
+// accent list (we only commit small movable props).
+const FURNITURE_KEYWORDS = [
+  "bed", "mattress", "headboard", "sofa", "couch", "armchair", "loveseat",
+  "ottoman", "stool", "bench", "table", "desk", "dresser", "nightstand",
+  "wardrobe", "armoire", "bookcase", "shelving unit", "rug", "carpet",
+  "lamp", "chandelier", "tv", "television", "appliance", "kitchen island",
+  "bar stool", "lounger", "umbrella", "hammock", "fire pit", "chair",
+];
+
+function filterToAllowedAccents(items: string[] | null | undefined): string[] {
+  if (!Array.isArray(items)) return [];
+  const out: string[] = [];
+  for (const raw of items) {
+    if (typeof raw !== "string") continue;
+    const s = raw.trim();
+    if (!s) continue;
+    const lower = s.toLowerCase();
+    if (FURNITURE_KEYWORDS.some((k) => lower.includes(k))) continue;
+    out.push(s);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+function defaultAccentsFor(roomType: string): string[] {
+  const r = (roomType ?? "").toLowerCase();
+  if (r.includes("bath")) return ["2-3 neatly folded white cotton towels stacked on an existing surface", "a small green potted plant on the counter"];
+  if (r.includes("closet") || r.includes("wardrobe") || r.includes("storage")) return ["a row of 4-6 wooden hangers with neutral-color clothes (white, beige, light grey, soft brown) inside the empty shelving"];
+  if (r.includes("kitchen")) return ["a ceramic bowl with fresh fruit on the existing counter", "a small green potted herb plant on the counter"];
+  if (r.includes("bed")) return ["a single framed minimalist artwork on an existing wall", "a small potted plant on an existing surface"];
+  if (r.includes("living") || r.includes("dining")) return ["a single framed minimalist artwork on an existing wall", "a small potted plant in an existing corner"];
+  if (r.includes("outdoor") || r.includes("patio") || r.includes("balcony") || r.includes("terrace")) return ["a single small potted plant on the floor"];
+  return ["a single framed minimalist artwork on an existing wall", "a small potted plant on an existing surface"];
+}
+
 export async function runPreviewPipeline(
   storage: ObjectStorageService,
   originalObjectPath: string,
   userNotes?: string | null,
+  hooks?: PreviewPipelineHooks,
 ): Promise<{
   vision: VisionAnalysis;
   prompt: string;
@@ -420,7 +480,29 @@ export async function runPreviewPipeline(
   try {
     const dataUrl = await fileToDataUrl(filePath, contentType);
     const vision = await analyzePhoto(dataUrl);
-    const prompt = buildPrompt(vision, userNotes);
+
+    // Per-project, per-room accent consistency: if another photo of the same
+    // room already locked in a set of accents, reuse them. Otherwise pick a
+    // small allowed list from this photo's vision (or fall back to defaults)
+    // and commit it.
+    const roomType = (vision.roomType ?? "").trim() || "room";
+    let accents: string[] = [];
+    try {
+      const existing = await hooks?.getCommittedAccents?.(roomType);
+      if (existing && existing.length > 0) {
+        accents = existing;
+      } else {
+        const picked = filterToAllowedAccents(vision.recommendedStaging);
+        accents = picked.length > 0 ? picked : defaultAccentsFor(roomType);
+        await hooks?.commitAccents?.(roomType, accents);
+      }
+    } catch (err) {
+      logger.warn({ err, roomType }, "Accent persistence failed; using ad-hoc accents");
+      accents = filterToAllowedAccents(vision.recommendedStaging);
+      if (accents.length === 0) accents = defaultAccentsFor(roomType);
+    }
+
+    const prompt = buildPrompt(vision, userNotes, accents);
     const { size, targetRatio } = await pickSizeForSource(filePath);
     const rawBuffer = await editImageBuffer(
       filePath,
@@ -431,7 +513,7 @@ export async function runPreviewPipeline(
     );
     const buffer = await cropToAspect(rawBuffer, targetRatio);
     const previewObjectPath = await uploadBufferToStorage(storage, buffer);
-    logger.info({ id, previewObjectPath }, "Preview pipeline done");
+    logger.info({ id, previewObjectPath, roomType, accents }, "Preview pipeline done");
     return { vision, prompt, previewObjectPath };
   } finally {
     cleanup();

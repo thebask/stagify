@@ -222,6 +222,31 @@ async function processPhotoPreview(photoId: number, userId: string) {
       storage,
       p.originalPath,
       p.userNotes,
+      {
+        getCommittedAccents: async (roomType) => {
+          const key = roomType.toLowerCase().trim();
+          const [j] = await db.select().from(jobs).where(eq(jobs.id, p.jobId)).limit(1);
+          const map = j?.stagingAccents ?? {};
+          return map[key] ?? null;
+        },
+        commitAccents: async (roomType, accents) => {
+          const key = roomType.toLowerCase().trim();
+          // Race-safe upsert via jsonb_set so concurrent photos of different
+          // room types don't clobber each other's entries.
+          await db.execute(sql`
+            UPDATE jobs
+            SET staging_accents = jsonb_set(
+              COALESCE(staging_accents, '{}'::jsonb),
+              ${'{' + key + '}'},
+              ${JSON.stringify(accents)}::jsonb,
+              true
+            ),
+            updated_at = now()
+            WHERE id = ${p.jobId}
+              AND NOT (COALESCE(staging_accents, '{}'::jsonb) ? ${key})
+          `);
+        },
+      },
     );
     if (await isJobCancelled(p.jobId, "analyzing")) {
       await refundCredit(userId, `refund_preview_cancelled_post:${photoId}`);
