@@ -502,7 +502,14 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
       );
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
-      const next = finalsCount > 0 ? "finals_ready" : "error";
+      const previewsCount = refreshed.filter((p) => p.status === "preview_ready").length;
+      // Failing a batch must never erase valid state. If any photo still has
+      // a HD (final_ready), the job is finals_ready. If none have HD but some
+      // have approved/usable previews, fall back to previews_ready (users
+      // have already been refunded per-photo on failure). Only mark "error"
+      // when nothing usable remains.
+      const next: "finals_ready" | "previews_ready" | "error" =
+        finalsCount > 0 ? "finals_ready" : previewsCount > 0 ? "previews_ready" : "error";
       await db
         .update(jobs)
         .set({ status: next, updatedAt: new Date() })
@@ -615,7 +622,14 @@ router.post("/jobs/:id/generate-ultras", async (req: Request, res: Response) => 
       );
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
-      const next = finalsCount > 0 ? "finals_ready" : "error";
+      const previewsCount = refreshed.filter((p) => p.status === "preview_ready").length;
+      // Failing a batch must never erase valid state. If any photo still has
+      // a HD (final_ready), the job is finals_ready. If none have HD but some
+      // have approved/usable previews, fall back to previews_ready (users
+      // have already been refunded per-photo on failure). Only mark "error"
+      // when nothing usable remains.
+      const next: "finals_ready" | "previews_ready" | "error" =
+        finalsCount > 0 ? "finals_ready" : previewsCount > 0 ? "previews_ready" : "error";
       await db
         .update(jobs)
         .set({ status: next, updatedAt: new Date() })
