@@ -125,6 +125,7 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
             eq(photos.originalPath, objectPath),
             eq(photos.previewPath, objectPath),
             eq(photos.finalPath, objectPath),
+            eq(photos.ultraPath, objectPath),
             sql`${photos.previousPreviews}::jsonb @> ${JSON.stringify([objectPath])}::jsonb`,
           ),
         ),
