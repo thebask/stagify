@@ -1076,7 +1076,10 @@ export function JobDetails() {
                   {photo.status === 'analyzing' && (
                     <span className="text-xs text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Analyzing</span>
                   )}
-                  {photo.status === 'finalizing' && (
+                  {photo.status === 'finalizing' && photo.processingTier === 'ultra' && (
+                    <span className="text-xs text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Generating Ultra…</span>
+                  )}
+                  {photo.status === 'finalizing' && photo.processingTier !== 'ultra' && (
                     <span className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Generating HD…</span>
                   )}
                   {photo.status === 'error' && (
