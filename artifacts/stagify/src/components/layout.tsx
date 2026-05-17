@@ -26,12 +26,15 @@ function ProcessingButton() {
     0,
   );
   if (processing.length === 0) return null;
+  // Always navigate into a specific job — going to "/app" from "/app" looks
+  // like a no-op. Pick the most recently updated in-progress job.
+  const target = [...processing].sort((a, b) => {
+    const at = new Date(a.updatedAt ?? 0).getTime();
+    const bt = new Date(b.updatedAt ?? 0).getTime();
+    return bt - at;
+  })[0];
   const handleClick = () => {
-    if (processing.length === 1) {
-      navigate(`/app/jobs/${processing[0].id}`);
-    } else {
-      navigate("/app");
-    }
+    navigate(`/app/jobs/${target.id}`);
   };
   const count = totalPhotos > 0 ? totalPhotos : processing.length;
   const label = count === 1 ? "1 in progress" : `${count} in progress`;
