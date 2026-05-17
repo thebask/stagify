@@ -12,6 +12,8 @@ export interface Job {
   /** draft | analyzing | previews_ready | finalizing | finals_ready | error */
   status: string;
   photoCount: number;
+  /** Number of photos currently in analyzing/finalizing state. Optional, present on list responses. */
+  processingPhotoCount?: number;
   createdAt: Date;
   updatedAt: Date;
 }

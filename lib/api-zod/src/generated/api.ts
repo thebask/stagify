@@ -225,6 +225,12 @@ export const ListJobsResponseItem = zod.object({
       "draft | analyzing | previews_ready | finalizing | finals_ready | error",
     ),
   photoCount: zod.number(),
+  processingPhotoCount: zod
+    .number()
+    .optional()
+    .describe(
+      "Number of photos currently in analyzing\/finalizing state. Optional, present on list responses.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -308,6 +314,12 @@ export const UpdateJobResponse = zod.object({
       "draft | analyzing | previews_ready | finalizing | finals_ready | error",
     ),
   photoCount: zod.number(),
+  processingPhotoCount: zod
+    .number()
+    .optional()
+    .describe(
+      "Number of photos currently in analyzing\/finalizing state. Optional, present on list responses.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });

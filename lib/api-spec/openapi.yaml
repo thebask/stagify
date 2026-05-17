@@ -788,6 +788,9 @@ components:
           description: "draft | analyzing | previews_ready | finalizing | finals_ready | error"
         photoCount:
           type: integer
+        processingPhotoCount:
+          type: integer
+          description: "Number of photos currently in analyzing/finalizing state. Optional, present on list responses."
         createdAt:
           type: string
           format: date-time

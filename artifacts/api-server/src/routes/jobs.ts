@@ -95,12 +95,19 @@ async function loadOwnedPhoto(id: number, userId: string) {
 }
 
 router.get("/jobs", async (req, res) => {
-  const list = await db
-    .select()
+  const rows = await db
+    .select({
+      job: jobs,
+      processingPhotoCount: sql<number>`COALESCE(SUM(CASE WHEN ${photos.status} IN ('analyzing','finalizing') THEN 1 ELSE 0 END), 0)::int`,
+    })
     .from(jobs)
+    .leftJoin(photos, eq(photos.jobId, jobs.id))
     .where(eq(jobs.userId, req.userId!))
+    .groupBy(jobs.id)
     .orderBy(desc(jobs.createdAt));
-  res.json(list);
+  res.json(
+    rows.map((r) => ({ ...r.job, processingPhotoCount: r.processingPhotoCount })),
+  );
 });
 
 router.post("/jobs", async (req: Request, res: Response) => {

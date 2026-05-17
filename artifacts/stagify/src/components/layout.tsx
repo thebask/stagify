@@ -16,7 +16,14 @@ function ProcessingButton() {
   });
   const [, navigate] = useLocation();
   const processing = (jobs ?? []).filter(
-    (j) => j.status === "analyzing" || j.status === "finalizing",
+    (j) =>
+      j.status === "analyzing" ||
+      j.status === "finalizing" ||
+      (j.processingPhotoCount ?? 0) > 0,
+  );
+  const totalPhotos = processing.reduce(
+    (sum, j) => sum + (j.processingPhotoCount ?? 0),
+    0,
   );
   if (processing.length === 0) return null;
   const handleClick = () => {
@@ -26,9 +33,8 @@ function ProcessingButton() {
       navigate("/app");
     }
   };
-  const label = processing.length === 1
-    ? "1 in progress"
-    : `${processing.length} in progress`;
+  const count = totalPhotos > 0 ? totalPhotos : processing.length;
+  const label = count === 1 ? "1 in progress" : `${count} in progress`;
   return (
     <button
       type="button"
