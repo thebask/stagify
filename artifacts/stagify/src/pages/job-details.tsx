@@ -434,6 +434,34 @@ export function JobDetails() {
   const [photoOrientation, setPhotoOrientation] = useState<Record<number, "portrait" | "landscape" | "square">>({});
   const dragDepthRef = useRef(0);
 
+  const SEEN_RENDERS_KEY = "stagify:seenRenders";
+  const [seenRenders, setSeenRenders] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      const raw = window.localStorage.getItem(SEEN_RENDERS_KEY);
+      if (!raw) return new Set();
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? new Set(arr.filter((x): x is string => typeof x === "string")) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+  const renderKey = (photoId: number, tier: "hd" | "ultra", path: string | null | undefined) =>
+    path ? `${photoId}:${tier}:${path}` : "";
+  const markRenderSeen = (key: string) => {
+    if (!key || seenRenders.has(key)) return;
+    setSeenRenders((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      try {
+        window.localStorage.setItem(SEEN_RENDERS_KEY, JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore quota / privacy mode
+      }
+      return next;
+    });
+  };
+
   const handleGeneratePreviews = async () => {
     try {
       await generatePreviews.mutateAsync({ id: jobId });
@@ -1007,6 +1035,14 @@ export function JobDetails() {
             (photo.approved === 1 ? photo.previewPath : null);
           const isUltra = !!photo.ultraPath;
           const isFinal = !!photo.finalPath;
+          const hdKey = renderKey(photo.id, "hd", photo.finalPath);
+          const ultraKey = renderKey(photo.id, "ultra", photo.ultraPath);
+          const hasNewUltra = !!ultraKey && !seenRenders.has(ultraKey);
+          const hasNewHd = !!hdKey && !seenRenders.has(hdKey) && !hasNewUltra;
+          const markAfterSeen = () => {
+            if (hasNewUltra) markRenderSeen(ultraKey);
+            else if (hasNewHd) markRenderSeen(hdKey);
+          };
           const downloadLabel = isUltra
             ? "Download Ultra"
             : isFinal
@@ -1051,6 +1087,22 @@ export function JobDetails() {
                   )}
                   {waitingForBatch && !photoBusy && !photoQueued && (
                     <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-medium whitespace-nowrap inline-flex items-center"><Loader2 className="w-3 h-3 mr-1 animate-spin"/>Waiting to start…</span>
+                  )}
+                  {hasNewUltra && (
+                    <span
+                      className="text-[10px] font-bold tracking-wider uppercase text-white bg-gradient-to-r from-amber-600 to-amber-700 px-2 py-0.5 rounded-full whitespace-nowrap shadow-sm animate-pulse"
+                      data-testid={`badge-new-ultra-${photo.id}`}
+                    >
+                      New Ultra
+                    </span>
+                  )}
+                  {hasNewHd && (
+                    <span
+                      className="text-[10px] font-bold tracking-wider uppercase text-white bg-primary px-2 py-0.5 rounded-full whitespace-nowrap shadow-sm animate-pulse"
+                      data-testid={`badge-new-hd-${photo.id}`}
+                    >
+                      New HD
+                    </span>
                   )}
                 </div>
                 {canEditPhoto && (
@@ -1106,7 +1158,10 @@ export function JobDetails() {
                   )}>
                     <button
                       type="button"
-                      onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "after", photoId: photo.id })}
+                      onClick={() => {
+                        markAfterSeen();
+                        setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "after", photoId: photo.id });
+                      }}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
                       data-testid={`btn-zoom-after-${photo.id}`}
