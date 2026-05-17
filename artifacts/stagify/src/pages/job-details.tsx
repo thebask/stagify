@@ -31,13 +31,7 @@ import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
-
-// Helper to construct storage URLs
-const getImageUrl = (path: string | null) => {
-  if (!path) return "";
-  // path from DB starts with /objects/
-  return `${import.meta.env.BASE_URL}api/storage${path}`;
-};
+import { AuthImage, downloadStorageObject } from "@/components/auth-image";
 
 // Playful Stagify-themed "we're working" messages that rotate while photos
 // are being generated. The whole UI is English; these are intentionally light
@@ -429,7 +423,7 @@ export function JobDetails() {
   const { uploadFile } = useUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [zoomedPhoto, setZoomedPhoto] = useState<{ beforeUrl: string; afterUrl: string | null; name: string; isFinal: boolean; view: "before" | "after"; photoId?: number } | null>(null);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ beforePath: string; afterPath: string | null; name: string; isFinal: boolean; view: "before" | "after"; photoId?: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [photoOrientation, setPhotoOrientation] = useState<Record<number, "portrait" | "landscape" | "square">>({});
   const dragDepthRef = useRef(0);
@@ -723,21 +717,12 @@ export function JobDetails() {
     return `${slug}_stagify_${seq}.${ext}`;
   };
 
-  const handleDownload = async (url: string, filename: string) => {
+  const handleDownload = async (path: string | null | undefined, filename: string) => {
+    if (!path) return;
     try {
-      const res = await fetch(url, { credentials: "include" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      await downloadStorageObject(path, filename);
       toast({ title: "Download started", description: filename });
-    } catch (e) {
+    } catch {
       toast({
         variant: "destructive",
         title: "Download failed",
@@ -959,7 +944,7 @@ export function JobDetails() {
                 let i = 1;
                 for (const p of finals) {
                   const fname = buildDownloadFilename(job?.name, p.originalName, i);
-                  handleDownload(getImageUrl(p.finalPath ?? null), fname);
+                  handleDownload(p.finalPath ?? null, fname);
                   i += 1;
                   await new Promise(r => setTimeout(r, 400));
                 }
@@ -1134,13 +1119,13 @@ export function JobDetails() {
                   )}>
                     <button
                       type="button"
-                      onClick={() => setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "before", photoId: photo.id })}
+                      onClick={() => setZoomedPhoto({ beforePath: photo.originalPath, afterPath: afterPath ?? null, name: photo.originalName, isFinal, view: "before", photoId: photo.id })}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
                       data-testid={`btn-zoom-before-${photo.id}`}
                     >
-                      <img
-                        src={getImageUrl(photo.originalPath)}
+                      <AuthImage
+                        path={photo.originalPath}
                         alt="Before"
                         className="absolute inset-0 w-full h-full object-contain"
                         onLoad={(e) => {
@@ -1167,14 +1152,14 @@ export function JobDetails() {
                       type="button"
                       onClick={() => {
                         markAfterSeen();
-                        setZoomedPhoto({ beforeUrl: getImageUrl(photo.originalPath), afterUrl: getImageUrl(afterPath ?? null), name: photo.originalName, isFinal, view: "after", photoId: photo.id });
+                        setZoomedPhoto({ beforePath: photo.originalPath, afterPath: afterPath ?? null, name: photo.originalName, isFinal, view: "after", photoId: photo.id });
                       }}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
                       data-testid={`btn-zoom-after-${photo.id}`}
                     >
-                      <img
-                        src={getImageUrl(afterPath ?? null)}
+                      <AuthImage
+                        path={afterPath ?? null}
                         alt="After"
                         className="absolute inset-0 w-full h-full object-contain"
                       />
@@ -1200,8 +1185,8 @@ export function JobDetails() {
                 </div>
               ) : (
                 <div className="relative bg-muted aspect-[16/9]">
-                  <img
-                    src={getImageUrl(photo.originalPath)}
+                  <AuthImage
+                    path={photo.originalPath}
                     alt="Original"
                     className="absolute inset-0 w-full h-full object-contain"
                   />
@@ -1282,8 +1267,8 @@ export function JobDetails() {
                             type="button"
                             onClick={() =>
                               setZoomedPhoto({
-                                beforeUrl: getImageUrl(photo.originalPath),
-                                afterUrl: getImageUrl(path),
+                                beforePath: photo.originalPath,
+                                afterPath: path,
                                 name: `${photo.originalName} — v${version}`,
                                 isFinal: false,
                                 view: "after",
@@ -1293,8 +1278,8 @@ export function JobDetails() {
                             title={`Version ${version}`}
                             data-testid={`prev-version-${photo.id}-${version}`}
                           >
-                            <img
-                              src={getImageUrl(path)}
+                            <AuthImage
+                              path={path}
                               alt={`Version ${version}`}
                               className="w-full h-full object-cover"
                               loading="lazy"
@@ -1394,7 +1379,7 @@ export function JobDetails() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleDownload(getImageUrl(downloadablePath), buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
+                    onClick={() => handleDownload(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
                     className="border-primary/30 text-primary hover:bg-primary/5"
                     data-testid={`btn-download-${photo.id}`}
                   >
@@ -1428,7 +1413,7 @@ export function JobDetails() {
                         const thumb = p.finalPath ?? p.previewPath ?? p.originalPath;
                         return (
                           <div key={p.id} className="w-10 h-10 rounded-md overflow-hidden border bg-muted shrink-0">
-                            <img src={getImageUrl(thumb)} alt="" className="w-full h-full object-cover" />
+                            <AuthImage path={thumb} alt="" className="w-full h-full object-cover" />
                           </div>
                         );
                       })}
@@ -1552,7 +1537,7 @@ export function JobDetails() {
             const stepNav = (delta: 1 | -1) => {
               if (idx < 0) return;
               const isAfterNow = zoomedPhoto.view === "after";
-              const canAfter = !!zoomedPhoto.afterUrl;
+              const canAfter = !!zoomedPhoto.afterPath;
               if (delta === 1) {
                 if (!isAfterNow && canAfter) {
                   setZoomedPhoto({ ...zoomedPhoto, view: "after" });
@@ -1562,8 +1547,8 @@ export function JobDetails() {
                 if (!next) return;
                 const nextAfter = next.finalPath ?? next.previewPath;
                 setZoomedPhoto({
-                  beforeUrl: getImageUrl(next.originalPath),
-                  afterUrl: getImageUrl(nextAfter ?? null),
+                  beforePath: next.originalPath,
+                  afterPath: nextAfter ?? null,
                   name: next.originalName,
                   isFinal: !!next.finalPath,
                   view: "before",
@@ -1578,8 +1563,8 @@ export function JobDetails() {
                 if (!prev) return;
                 const prevAfter = prev.finalPath ?? prev.previewPath;
                 setZoomedPhoto({
-                  beforeUrl: getImageUrl(prev.originalPath),
-                  afterUrl: getImageUrl(prevAfter ?? null),
+                  beforePath: prev.originalPath,
+                  afterPath: prevAfter ?? null,
                   name: prev.originalName,
                   isFinal: !!prev.finalPath,
                   view: prevAfter ? "after" : "before",
@@ -1594,8 +1579,8 @@ export function JobDetails() {
           <DialogTitle className="sr-only">{zoomedPhoto?.name ?? "Preview"}</DialogTitle>
           {zoomedPhoto && (() => {
             const isAfter = zoomedPhoto.view === "after";
-            const currentUrl = isAfter ? (zoomedPhoto.afterUrl ?? zoomedPhoto.beforeUrl) : zoomedPhoto.beforeUrl;
-            const canSwitch = !!zoomedPhoto.afterUrl;
+            const currentPath = isAfter ? (zoomedPhoto.afterPath ?? zoomedPhoto.beforePath) : zoomedPhoto.beforePath;
+            const canSwitch = !!zoomedPhoto.afterPath;
             const toggleView = () => canSwitch && setZoomedPhoto({ ...zoomedPhoto, view: isAfter ? "before" : "after" });
             const sortedNav = job ? [...job.photos].sort((a, b) => b.id - a.id) : [];
             const idx = zoomedPhoto.photoId !== undefined ? sortedNav.findIndex((p) => p.id === zoomedPhoto.photoId) : -1;
@@ -1612,8 +1597,8 @@ export function JobDetails() {
                 if (!next) return;
                 const nextAfter = next.finalPath ?? next.previewPath;
                 setZoomedPhoto({
-                  beforeUrl: getImageUrl(next.originalPath),
-                  afterUrl: getImageUrl(nextAfter ?? null),
+                  beforePath: next.originalPath,
+                  afterPath: nextAfter ?? null,
                   name: next.originalName,
                   isFinal: !!next.finalPath,
                   view: "before",
@@ -1628,8 +1613,8 @@ export function JobDetails() {
                 if (!prev) return;
                 const prevAfter = prev.finalPath ?? prev.previewPath;
                 setZoomedPhoto({
-                  beforeUrl: getImageUrl(prev.originalPath),
-                  afterUrl: getImageUrl(prevAfter ?? null),
+                  beforePath: prev.originalPath,
+                  afterPath: prevAfter ?? null,
                   name: prev.originalName,
                   isFinal: !!prev.finalPath,
                   view: prevAfter ? "after" : "before",
@@ -1639,8 +1624,8 @@ export function JobDetails() {
             };
             return (
               <div className="relative flex items-center justify-center">
-                <img
-                  src={currentUrl}
+                <AuthImage
+                  path={currentPath}
                   alt={zoomedPhoto.name}
                   className="max-w-[95vw] max-h-[95vh] w-auto h-auto object-contain"
                 />
