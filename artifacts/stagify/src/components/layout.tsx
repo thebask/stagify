@@ -1,13 +1,47 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Show, useUser, useClerk } from "@clerk/react";
-import { Sparkles, LogOut, User as UserIcon, Settings, Shield } from "lucide-react";
-import { useGetMyCredits } from "@workspace/api-client-react";
+import { Sparkles, LogOut, User as UserIcon, Settings, Shield, Loader2 } from "lucide-react";
+import { useGetMyCredits, useListJobs, getListJobsQueryKey } from "@workspace/api-client-react";
 import { useState } from "react";
 import { BuyCreditsModal } from "./buy-credits-modal";
 import { paymentsEnabled } from "@/lib/payments";
 
 interface LayoutProps {
   children: React.ReactNode;
+}
+
+function ProcessingButton() {
+  const { data: jobs } = useListJobs({
+    query: { queryKey: getListJobsQueryKey(), refetchInterval: 5000 },
+  });
+  const [, navigate] = useLocation();
+  const processing = (jobs ?? []).filter(
+    (j) => j.status === "analyzing" || j.status === "finalizing",
+  );
+  if (processing.length === 0) return null;
+  const handleClick = () => {
+    if (processing.length === 1) {
+      navigate(`/app/jobs/${processing[0].id}`);
+    } else {
+      navigate("/app");
+    }
+  };
+  const label = processing.length === 1
+    ? "1 in progress"
+    : `${processing.length} in progress`;
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 text-blue-700 px-2.5 sm:px-3 py-1.5 text-sm hover:bg-blue-100 transition-colors"
+      title="Go to photos currently being processed"
+      data-testid="btn-processing-indicator"
+    >
+      <Loader2 className="w-4 h-4 animate-spin" />
+      <span className="hidden sm:inline font-medium">{label}</span>
+      <span className="sm:hidden font-medium">{processing.length}</span>
+    </button>
+  );
 }
 
 function CreditsBadge({ onBuy }: { onBuy: () => void }) {
@@ -128,6 +162,7 @@ export function Layout({ children }: LayoutProps) {
               <span className="sm:hidden">New</span>
             </Link>
             <Show when="signed-in">
+              <ProcessingButton />
               <CreditsBadge onBuy={() => setBuyOpen(true)} />
               <UserMenu />
             </Show>
