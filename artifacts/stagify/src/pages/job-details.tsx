@@ -1060,7 +1060,11 @@ export function JobDetails() {
           return (
             <div
               key={photo.id}
-              className="flex flex-col bg-white rounded-2xl border shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-8"
+              className={cn(
+                "flex flex-col bg-white rounded-2xl border shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-8 transition-shadow",
+                hasNewUltra && "ring-2 ring-amber-500 ring-offset-2 ring-offset-background shadow-lg shadow-amber-500/20",
+                hasNewHd && !hasNewUltra && "ring-2 ring-primary ring-offset-2 ring-offset-background shadow-lg shadow-primary/20",
+              )}
               style={{ animationDelay: `${idx * 100}ms`, animationFillMode: 'both' }}
               data-testid={`photo-card-${photo.id}`}
             >
