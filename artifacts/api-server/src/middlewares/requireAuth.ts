@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { getAuth, clerkClient } from "@clerk/express";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, users, creditTransactions } from "@workspace/db";
 import { isAdminEmail } from "./requireAdmin";
 import { readImpersonatedUserId } from "../lib/impersonation";
@@ -23,30 +23,85 @@ declare global {
   }
 }
 
-export async function ensureUserRow(userId: string, email: string | null) {
-  const [existing] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (existing) {
-    if (email && existing.email !== email) {
-      await db.update(users).set({ email, updatedAt: new Date() }).where(eq(users.id, userId));
+// Resolve the canonical DB user row for a given Clerk session (clerkUserId +
+// email). If a row exists for that Clerk id, it wins. Otherwise, if another
+// row already exists with the same email, alias to it (oldest row wins) so
+// duplicate Clerk accounts sharing one email behave like the same user — no
+// duplicate row, no second signup bonus, no orphaned data. Only when neither
+// match do we create a brand-new user with the signup bonus.
+//
+// This is what prevents the "merge then duplicate gets recreated" loop: an
+// admin merges two duplicate accounts in the DB, but the user's browser is
+// still signed into Clerk with the duplicate's session id. Without aliasing,
+// the next authenticated request would re-insert the duplicate row and grant
+// a fresh 5-credit signup bonus.
+export async function resolveUserRow(clerkUserId: string, email: string | null) {
+  const normalizedEmail = email?.trim().toLowerCase() ?? null;
+
+  // Fast path: row already exists for this Clerk id.
+  const [existingById] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, clerkUserId))
+    .limit(1);
+  if (existingById) {
+    // Check whether there's an OLDER row with the same email — that one is
+    // the canonical primary. This handles the case where the duplicate row
+    // got recreated before this fix landed: from now on, alias to primary.
+    if (normalizedEmail) {
+      const [primary] = await db
+        .select()
+        .from(users)
+        .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
+        .orderBy(users.createdAt)
+        .limit(1);
+      if (primary && primary.id !== existingById.id) {
+        return primary;
+      }
     }
-    return existing;
+    if (email && existingById.email !== email) {
+      await db
+        .update(users)
+        .set({ email, updatedAt: new Date() })
+        .where(eq(users.id, clerkUserId));
+      existingById.email = email;
+    }
+    return existingById;
   }
+
+  // No row for this Clerk id. If a row already exists for the email, alias.
+  if (normalizedEmail) {
+    const [primary] = await db
+      .select()
+      .from(users)
+      .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
+      .orderBy(users.createdAt)
+      .limit(1);
+    if (primary) {
+      return primary;
+    }
+  }
+
+  // Genuinely new user — create the row and grant the signup bonus.
   const [created] = await db
     .insert(users)
     .values({
-      id: userId,
+      id: clerkUserId,
       email,
       credits: SIGNUP_BONUS_CREDITS,
       signupBonusGranted: true,
     })
     .returning();
   await db.insert(creditTransactions).values({
-    userId,
+    userId: clerkUserId,
     delta: SIGNUP_BONUS_CREDITS,
     reason: "signup_bonus",
   });
   return created;
 }
+
+// Back-compat alias for any older imports.
+export const ensureUserRow = resolveUserRow;
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
@@ -78,8 +133,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         // Clerk lookup failed (rate-limit, network). Fall through to DB.
       }
     }
-    const userRow = await ensureUserRow(userId, email);
+    const userRow = await resolveUserRow(userId, email);
     const resolvedEmail = email ?? userRow.email ?? null;
+    // userRow.id can differ from the raw Clerk userId when the email already
+    // belonged to an older account — see resolveUserRow's docstring. Always
+    // use the canonical id from the DB row downstream.
+    const effectiveUserId = userRow.id;
 
     // Admin impersonation: if the real caller is an admin AND a valid signed
     // impersonation cookie is present, override req.userId so downstream
@@ -88,7 +147,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     // (impersonation does NOT escalate permissions for the target user).
     let impersonating: { id: string; email: string | null } | null = null;
     const impersonatedId = readImpersonatedUserId(req);
-    if (impersonatedId && isAdminEmail(resolvedEmail) && impersonatedId !== userId) {
+    if (impersonatedId && isAdminEmail(resolvedEmail) && impersonatedId !== effectiveUserId) {
       const [target] = await db
         .select()
         .from(users)
@@ -98,7 +157,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         impersonating = { id: target.id, email: target.email ?? null };
       }
     }
-    req.userId = impersonating ? impersonating.id : userId;
+    req.userId = impersonating ? impersonating.id : effectiveUserId;
     req.userEmail = resolvedEmail;
     req.impersonating = impersonating;
     next();
