@@ -338,6 +338,60 @@ router.post("/users/:id/grant-credits", async (req: Request, res: Response) => {
   res.json({ userId: targetId, credits: updated?.credits ?? 0, granted: amount });
 });
 
+// Merge two user accounts that share the same email. All credit transactions
+// and jobs from `dropId` are reassigned to `keepId`, the remaining credit
+// balance from `dropId` is added to `keepId`, and the duplicate row is
+// deleted. Wrapped in a DB transaction so partial failures cannot leave
+// orphaned data. Both users must share the same (case-insensitive) email as
+// a safety check — admins cannot use this to merge unrelated accounts.
+router.post("/users/:keepId/merge/:dropId", async (req: Request, res: Response) => {
+  const keepId = req.params["keepId"] as string | undefined;
+  const dropId = req.params["dropId"] as string | undefined;
+  if (!keepId || !dropId || keepId === dropId) {
+    res.status(400).json({ error: "Invalid ids" });
+    return;
+  }
+  const [keep] = await db.select().from(users).where(eq(users.id, keepId)).limit(1);
+  const [drop] = await db.select().from(users).where(eq(users.id, dropId)).limit(1);
+  if (!keep || !drop) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const ke = (keep.email ?? "").trim().toLowerCase();
+  const de = (drop.email ?? "").trim().toLowerCase();
+  if (!ke || !de || ke !== de) {
+    res.status(400).json({ error: "Users do not share the same email" });
+    return;
+  }
+  const updated = await db.transaction(async (tx) => {
+    await tx.execute(sql`
+      UPDATE credit_transactions
+      SET user_id = ${keepId},
+          reason = 'merge_from:' || ${dropId} || ':' || reason
+      WHERE user_id = ${dropId}
+    `);
+    await tx.execute(sql`UPDATE jobs SET user_id = ${keepId} WHERE user_id = ${dropId}`);
+    await tx.execute(sql`
+      UPDATE users
+      SET credits = credits + ${drop.credits ?? 0}, updated_at = now()
+      WHERE id = ${keepId}
+    `);
+    await tx.execute(sql`DELETE FROM users WHERE id = ${dropId}`);
+    const [u] = await tx.select().from(users).where(eq(users.id, keepId)).limit(1);
+    return u;
+  });
+  req.log?.info(
+    { keepId, dropId, droppedCredits: drop.credits ?? 0 },
+    "merged duplicate user",
+  );
+  res.json({
+    keepId,
+    dropId,
+    email: updated?.email ?? null,
+    credits: updated?.credits ?? 0,
+  });
+});
+
 // Start impersonating a user. Sets a signed HttpOnly cookie; subsequent
 // requests from this admin act as the target user (req.userId override in
 // requireAuth) while req.userEmail stays the admin's email so admin gates

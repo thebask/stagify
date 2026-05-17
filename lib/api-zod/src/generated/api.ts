@@ -192,6 +192,21 @@ export const AdminGrantCreditsResponse = zod.object({
 });
 
 /**
+ * @summary Merge two user accounts that share the same email (admin only)
+ */
+export const AdminMergeUsersParams = zod.object({
+  keepId: zod.coerce.string(),
+  dropId: zod.coerce.string(),
+});
+
+export const AdminMergeUsersResponse = zod.object({
+  keepId: zod.string(),
+  dropId: zod.string(),
+  email: zod.string().nullish(),
+  credits: zod.number(),
+});
+
+/**
  * @summary Start impersonating a user (admin only)
  */
 export const AdminStartImpersonationParams = zod.object({

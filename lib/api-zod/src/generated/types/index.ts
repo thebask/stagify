@@ -10,6 +10,7 @@ export * from "./addPhotoBody";
 export * from "./adminGrantCreditsBody";
 export * from "./adminGrantCreditsResult";
 export * from "./adminImpersonateResult";
+export * from "./adminMergeUsersResult";
 export * from "./adminOverview";
 export * from "./adminPaymentRow";
 export * from "./adminStopImpersonation200";

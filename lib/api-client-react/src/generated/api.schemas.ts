@@ -136,6 +136,13 @@ export interface CreditsBalance {
   impersonating?: CreditsBalanceImpersonating;
 }
 
+export interface AdminMergeUsersResult {
+  keepId: string;
+  dropId: string;
+  email?: string | null;
+  credits: number;
+}
+
 export interface AdminImpersonateResult {
   userId: string;
   email?: string | null;

@@ -268,6 +268,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminGrantCreditsResult"
+  /admin/users/{keepId}/merge/{dropId}:
+    post:
+      operationId: adminMergeUsers
+      tags: [admin]
+      summary: Merge two user accounts that share the same email (admin only)
+      parameters:
+        - name: keepId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: dropId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Merge result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMergeUsersResult"
   /admin/impersonate/{id}:
     post:
       operationId: adminStartImpersonation
@@ -1058,6 +1081,19 @@ components:
             email:
               nullable: true
               type: string
+    AdminMergeUsersResult:
+      type: object
+      required: [keepId, dropId, credits]
+      properties:
+        keepId:
+          type: string
+        dropId:
+          type: string
+        email:
+          nullable: true
+          type: string
+        credits:
+          type: integer
     AdminImpersonateResult:
       type: object
       required: [userId]

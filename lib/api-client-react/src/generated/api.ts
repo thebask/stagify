@@ -21,6 +21,7 @@ import type {
   AdminGrantCreditsBody,
   AdminGrantCreditsResult,
   AdminImpersonateResult,
+  AdminMergeUsersResult,
   AdminOverview,
   AdminPaymentRow,
   AdminStopImpersonation200,
@@ -1200,6 +1201,94 @@ export const useAdminGrantCredits = <
   TContext
 > => {
   return useMutation(getAdminGrantCreditsMutationOptions(options));
+};
+
+/**
+ * @summary Merge two user accounts that share the same email (admin only)
+ */
+export const getAdminMergeUsersUrl = (keepId: string, dropId: string) => {
+  return `/api/admin/users/${keepId}/merge/${dropId}`;
+};
+
+export const adminMergeUsers = async (
+  keepId: string,
+  dropId: string,
+  options?: RequestInit,
+): Promise<AdminMergeUsersResult> => {
+  return customFetch<AdminMergeUsersResult>(
+    getAdminMergeUsersUrl(keepId, dropId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getAdminMergeUsersMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminMergeUsers>>,
+    TError,
+    { keepId: string; dropId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminMergeUsers>>,
+  TError,
+  { keepId: string; dropId: string },
+  TContext
+> => {
+  const mutationKey = ["adminMergeUsers"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminMergeUsers>>,
+    { keepId: string; dropId: string }
+  > = (props) => {
+    const { keepId, dropId } = props ?? {};
+
+    return adminMergeUsers(keepId, dropId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminMergeUsersMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminMergeUsers>>
+>;
+
+export type AdminMergeUsersMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Merge two user accounts that share the same email (admin only)
+ */
+export const useAdminMergeUsers = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminMergeUsers>>,
+    TError,
+    { keepId: string; dropId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminMergeUsers>>,
+  TError,
+  { keepId: string; dropId: string },
+  TContext
+> => {
+  return useMutation(getAdminMergeUsersMutationOptions(options));
 };
 
 /**

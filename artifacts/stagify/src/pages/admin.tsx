@@ -9,6 +9,7 @@ import {
   useAdminListPayments,
   useAdminGrantCredits,
   useAdminStartImpersonation,
+  useAdminMergeUsers,
   getAdminListUsersQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,8 +28,20 @@ import {
   Shield,
   Gift,
   UserCog,
+  AlertTriangle,
   X,
 } from "lucide-react";
+
+type AdminUser = {
+  id: string;
+  email: string | null;
+  credits: number;
+  jobsCount: number;
+  photosCount: number;
+  finalsCount: number;
+  revenueCents: number;
+  createdAt: string;
+};
 
 const cents = (c: number) =>
   (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -234,6 +247,7 @@ function UsersTab() {
 
   return (
     <div className="space-y-4">
+      <DuplicatesPanel users={data as AdminUser[]} />
       <div className="flex flex-wrap items-center gap-3">
         <input
           type="text"
@@ -337,6 +351,114 @@ function UsersTab() {
           onClose={() => setGrantTarget(null)}
         />
       )}
+    </div>
+  );
+}
+
+function DuplicatesPanel({ users }: { users: AdminUser[] }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const merge = useAdminMergeUsers();
+  const [pending, setPending] = useState<string | null>(null);
+
+  // Group by lowercase email; only emails with 2+ rows are duplicates.
+  // For each group we pick the "keeper" as the row with the most data
+  // (photos > jobs > credits) so a single click does the right thing.
+  const groups = useMemo(() => {
+    const byEmail = new Map<string, AdminUser[]>();
+    for (const u of users) {
+      const e = (u.email ?? "").trim().toLowerCase();
+      if (!e) continue;
+      const arr = byEmail.get(e) ?? [];
+      arr.push(u);
+      byEmail.set(e, arr);
+    }
+    const out: Array<{ email: string; keep: AdminUser; drops: AdminUser[] }> = [];
+    for (const [email, arr] of byEmail) {
+      if (arr.length < 2) continue;
+      const sorted = [...arr].sort((a, b) => {
+        if (b.photosCount !== a.photosCount) return b.photosCount - a.photosCount;
+        if (b.jobsCount !== a.jobsCount) return b.jobsCount - a.jobsCount;
+        if (b.revenueCents !== a.revenueCents) return b.revenueCents - a.revenueCents;
+        return a.createdAt.localeCompare(b.createdAt);
+      });
+      out.push({ email, keep: sorted[0], drops: sorted.slice(1) });
+    }
+    return out;
+  }, [users]);
+
+  if (groups.length === 0) return null;
+
+  const doMerge = async (keepId: string, dropId: string, email: string) => {
+    const key = `${keepId}:${dropId}`;
+    setPending(key);
+    try {
+      await merge.mutateAsync({ keepId, dropId });
+      await qc.invalidateQueries({ queryKey: getAdminListUsersQueryKey() });
+      toast({
+        title: "Profiles merged",
+        description: `${email} now lives on a single profile.`,
+      });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Merge failed",
+        description: "Please retry. No data was lost.",
+      });
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className="border border-amber-300 bg-amber-50 rounded-xl p-4 space-y-3">
+      <div className="flex items-center gap-2 text-amber-900">
+        <AlertTriangle className="w-4 h-4" />
+        <span className="font-medium text-sm">
+          Duplicate emails detected ({groups.length})
+        </span>
+      </div>
+      <div className="space-y-2">
+        {groups.map((g) => (
+          <div
+            key={g.email}
+            className="bg-white border border-amber-200 rounded-lg p-3 text-sm space-y-2"
+            data-testid={`duplicate-group-${g.email}`}
+          >
+            <div className="font-medium truncate">{g.email}</div>
+            <div className="text-xs text-muted-foreground">
+              Keep: <span className="font-mono">{g.keep.id}</span>{" "}
+              ({g.keep.photosCount} photos, {g.keep.jobsCount} jobs,{" "}
+              {g.keep.credits} credits)
+            </div>
+            <div className="space-y-1.5">
+              {g.drops.map((d) => {
+                const key = `${g.keep.id}:${d.id}`;
+                return (
+                  <div
+                    key={d.id}
+                    className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-100"
+                  >
+                    <div className="text-xs text-muted-foreground">
+                      Remove: <span className="font-mono">{d.id}</span>{" "}
+                      ({d.photosCount} photos, {d.jobsCount} jobs, {d.credits} credits)
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => doMerge(g.keep.id, d.id, g.email)}
+                      disabled={pending === key}
+                      className="text-xs font-medium px-3 py-1 rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60 whitespace-nowrap"
+                      data-testid={`btn-merge-${d.id}`}
+                    >
+                      {pending === key ? "Merging…" : "Merge into kept profile"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
