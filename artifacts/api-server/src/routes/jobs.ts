@@ -102,6 +102,7 @@ router.get("/jobs", async (req, res) => {
     .select({
       job: jobs,
       processingPhotoCount: sql<number>`COALESCE(SUM(CASE WHEN ${photos.status} IN ('analyzing','finalizing') THEN 1 ELSE 0 END), 0)::int`,
+      approvedPhotoCount: sql<number>`COALESCE(SUM(CASE WHEN ${photos.approved} = 1 THEN 1 ELSE 0 END), 0)::int`,
     })
     .from(jobs)
     .leftJoin(photos, eq(photos.jobId, jobs.id))
@@ -109,7 +110,11 @@ router.get("/jobs", async (req, res) => {
     .groupBy(jobs.id)
     .orderBy(desc(jobs.createdAt));
   res.json(
-    rows.map((r) => ({ ...r.job, processingPhotoCount: r.processingPhotoCount })),
+    rows.map((r) => ({
+      ...r.job,
+      processingPhotoCount: r.processingPhotoCount,
+      approvedPhotoCount: r.approvedPhotoCount,
+    })),
   );
 });
 

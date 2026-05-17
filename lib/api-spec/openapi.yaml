@@ -851,6 +851,9 @@ components:
         processingPhotoCount:
           type: integer
           description: "Number of photos currently in analyzing/finalizing state. Optional, present on list responses."
+        approvedPhotoCount:
+          type: integer
+          description: "Number of photos with approved=1. Optional, present on list responses."
         createdAt:
           type: string
           format: date-time

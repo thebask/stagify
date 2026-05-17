@@ -49,7 +49,11 @@ export function Home() {
     }
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (
+    status: string,
+    photoCount: number,
+    approvedPhotoCount: number,
+  ) => {
     switch (status) {
       case "draft":
         return <Badge variant="secondary" className="font-normal">Draft</Badge>;
@@ -57,6 +61,12 @@ export function Home() {
       case "finalizing":
         return <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 font-normal"><Clock className="w-3 h-3 mr-1" /> Processing</Badge>;
       case "previews_ready":
+        if (photoCount > 0 && approvedPhotoCount === photoCount) {
+          return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 font-normal"><CheckCircle2 className="w-3 h-3 mr-1" /> All approved</Badge>;
+        }
+        if (approvedPhotoCount > 0) {
+          return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 font-normal"><ImageIcon className="w-3 h-3 mr-1" /> {approvedPhotoCount}/{photoCount} approved</Badge>;
+        }
         return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 font-normal"><ImageIcon className="w-3 h-3 mr-1" /> Previews ready</Badge>;
       case "finals_ready":
         return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 font-normal"><CheckCircle2 className="w-3 h-3 mr-1" /> Completed</Badge>;
@@ -164,7 +174,7 @@ export function Home() {
               <Link href={`/app/jobs/${job.id}`} className="block rounded-xl border bg-card p-6 shadow-sm hover:shadow-md transition-all duration-300 hover:border-primary/20 flex flex-col" data-testid={`card-job-${job.id}`}>
                 <div className="flex justify-between items-start mb-4 gap-3">
                   <h3 className="font-serif text-xl font-medium group-hover:text-primary transition-colors line-clamp-1 pr-10" title={job.name}>{job.name}</h3>
-                  {getStatusBadge(job.status)}
+                  {getStatusBadge(job.status, job.photoCount, job.approvedPhotoCount ?? 0)}
                 </div>
                 <div className="mt-auto pt-6 flex items-center text-sm text-muted-foreground">
                   <div className="flex items-center gap-1.5 mr-6">

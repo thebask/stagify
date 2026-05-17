@@ -14,6 +14,8 @@ export interface Job {
   photoCount: number;
   /** Number of photos currently in analyzing/finalizing state. Optional, present on list responses. */
   processingPhotoCount?: number;
+  /** Number of photos with approved=1. Optional, present on list responses. */
+  approvedPhotoCount?: number;
   createdAt: Date;
   updatedAt: Date;
 }

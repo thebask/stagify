@@ -231,6 +231,12 @@ export const ListJobsResponseItem = zod.object({
     .describe(
       "Number of photos currently in analyzing\/finalizing state. Optional, present on list responses.",
     ),
+  approvedPhotoCount: zod
+    .number()
+    .optional()
+    .describe(
+      "Number of photos with approved=1. Optional, present on list responses.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -336,6 +342,12 @@ export const UpdateJobResponse = zod.object({
     .optional()
     .describe(
       "Number of photos currently in analyzing\/finalizing state. Optional, present on list responses.",
+    ),
+  approvedPhotoCount: zod
+    .number()
+    .optional()
+    .describe(
+      "Number of photos with approved=1. Optional, present on list responses.",
     ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
