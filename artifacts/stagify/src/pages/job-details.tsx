@@ -1315,10 +1315,9 @@ export function JobDetails() {
                       {photo.approved === 1 && !photo.ultraPath && (
                         <Button
                           size="sm"
-                          variant="outline"
                           onClick={() => handleGeneratePhotoUltra(photo.id)}
                           disabled={generatePhotoUltra.isPending}
-                          className="border-primary/40 text-primary hover:bg-primary/5"
+                          className="bg-gradient-to-r from-amber-600 to-amber-700 text-white hover:from-amber-700 hover:to-amber-800 shadow-md shadow-amber-900/20 border border-amber-700/30"
                           data-testid={`btn-generate-ultra-${photo.id}`}
                         >
                           <Sparkles className="w-4 h-4 mr-2" />
