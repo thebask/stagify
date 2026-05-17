@@ -1156,12 +1156,20 @@ router.post(
     const nextHistory = p.previewPath
       ? [...remaining, p.previewPath].slice(-10)
       : remaining;
+    // Restoring a previous preview means the user picked a different starting
+    // point. Any HD/Ultra render was derived from the OLD preview, so it no
+    // longer represents the user's choice — clear those derived renders and
+    // reset photo status so the UI shows the restored preview as the current
+    // "After" and lets the user regenerate HD/Ultra if they want.
     const [updated] = await db
       .update(photos)
       .set({
         previewPath: target,
         previousPreviews: nextHistory,
         approved: 0,
+        finalPath: null,
+        ultraPath: null,
+        status: "preview_ready",
         updatedAt: new Date(),
       })
       .where(eq(photos.id, id))
