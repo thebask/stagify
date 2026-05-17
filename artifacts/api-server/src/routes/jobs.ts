@@ -9,11 +9,12 @@ import {
   improveUserNotes,
 } from "../lib/staging";
 import {
-  chargeCredit,
   refundCredit,
-  chargeCredits,
   refundCredits,
   InsufficientCreditsError,
+  PhotoClaimRaceError,
+  chargeAndClaimPhoto,
+  refundAndResetPhoto,
 } from "../lib/credits";
 import {
   FINAL_CREDIT_COST,
@@ -327,21 +328,43 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
     return;
   }
 
-  // Charge credits up-front (1 per photo). Refund per-photo on failure/cancel.
-  const charged: number[] = [];
+  // Charge + flip-to-analyzing in a single transaction per photo. This closes
+  // the crash window where the user was charged but the photo was never
+  // transitioned to 'analyzing' — boot/sweep recovery only refunds photos in
+  // analyzing/finalizing, so a crash here would silently swallow the credit.
+  // Per-batch attempt token so rollback idempotency keys are unique across
+  // independent batch-abort events for the same photo (a static per-photo key
+  // would dedupe a second legitimate refund via the unique index).
+  const attemptToken = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const claimed: number[] = [];
   try {
     for (const p of targets) {
-      await chargeCredit(userId, `preview:${p.id}`);
-      charged.push(p.id);
+      await chargeAndClaimPhoto({
+        userId,
+        amount: 1,
+        reason: `preview:${p.id}`,
+        photoId: p.id,
+        nextStatus: "analyzing",
+        claimWhereStatuses: ["uploaded", "error"],
+      });
+      claimed.push(p.id);
     }
   } catch (err) {
-    // Per-photo unique refund keys — refundCredits dedupes on
-    // (user_id, idempotency_key), so a constant key would silently drop all
-    // but the first refund and under-refund the user.
-    for (const photoId of charged) {
-      await refundCredit(userId, `refund_charge_failed:preview:${photoId}`);
+    // Refund + reset each photo we already flipped. Boot/sweep recovery
+    // would also catch them, but resetting here is immediate and avoids
+    // leaving the user staring at "Waiting…" cards for 10 minutes.
+    for (const photoId of claimed) {
+      await refundAndResetPhoto({
+        userId,
+        amount: 1,
+        reason: `refund_charge_failed:preview:${photoId}`,
+        idempotencyKey: `refund_charge_failed:preview:${photoId}:${attemptToken}`,
+        photoId,
+        fromStatuses: ["analyzing"],
+        toStatus: "error",
+        errorMessage: "Batch aborted",
+      });
     }
-    // Revert the job back to its previous status since we never started.
     await db
       .update(jobs)
       .set({ status: previousStatus, updatedAt: new Date() })
@@ -424,22 +447,34 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     return;
   }
 
-  // Charge FINAL_CREDIT_COST credits per approved photo up-front.
-  // Refunded per-photo by processPhotoFinal on failure or cancel.
+  // Charge + flip-to-finalizing per photo in a single transaction (see the
+  // preview batch above for the rationale).
+  const finalAttemptToken = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const chargedFinal: number[] = [];
   try {
     for (const p of targets) {
-      await chargeCredits(userId, FINAL_CREDIT_COST, `final:${p.id}`);
+      await chargeAndClaimPhoto({
+        userId,
+        amount: FINAL_CREDIT_COST,
+        reason: `final:${p.id}`,
+        photoId: p.id,
+        nextStatus: "finalizing",
+        claimWhereStatuses: ["preview_ready", "error"],
+      });
       chargedFinal.push(p.id);
     }
   } catch (err) {
-    // Per-photo unique refund keys (see preview rollback above).
     for (const photoId of chargedFinal) {
-      await refundCredits(
+      await refundAndResetPhoto({
         userId,
-        FINAL_CREDIT_COST,
-        `refund_final_charge_failed:${photoId}`,
-      );
+        amount: FINAL_CREDIT_COST,
+        reason: `refund_final_charge_failed:${photoId}`,
+        idempotencyKey: `refund_final_charge_failed:${photoId}:${finalAttemptToken}`,
+        photoId,
+        fromStatuses: ["finalizing"],
+        toStatus: "preview_ready",
+        errorMessage: "Batch aborted",
+      });
     }
     await db
       .update(jobs)
@@ -610,38 +645,32 @@ router.post(
       return;
     }
 
+    // Charge + atomic claim in a single transaction. If another request
+    // already claimed the photo, the whole tx rolls back — no charge.
+    const history = Array.isArray(p.previousPreviews) ? p.previousPreviews : [];
+    const nextHistory = p.previewPath
+      ? [...history, p.previewPath].slice(-10)
+      : history;
     try {
-      await chargeCredit(userId, `regenerate:${id}`);
+      await chargeAndClaimPhoto({
+        userId,
+        amount: 1,
+        reason: `regenerate:${id}`,
+        photoId: id,
+        nextStatus: "analyzing",
+        claimWhereStatuses: ["uploaded", "preview_ready", "final_ready", "error"],
+        extraSet: { previousPreviews: nextHistory },
+      });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
         res.status(402).json({ error: "Insufficient credits" });
         return;
       }
+      if (err instanceof PhotoClaimRaceError) {
+        res.status(409).json({ error: "Photo is already being generated" });
+        return;
+      }
       throw err;
-    }
-
-    // Atomic claim: only one concurrent caller can flip the photo into
-    // 'analyzing'. Refund the loser to prevent double-charge.
-    const history = Array.isArray(p.previousPreviews) ? p.previousPreviews : [];
-    const nextHistory = p.previewPath
-      ? [...history, p.previewPath].slice(-10)
-      : history;
-    const claimed = await db
-      .update(photos)
-      .set({
-        status: "analyzing",
-        errorMessage: null,
-        previousPreviews: nextHistory,
-        updatedAt: new Date(),
-      })
-      .where(
-        sql`${photos.id} = ${id} AND ${photos.status} NOT IN ('analyzing','finalizing')`,
-      )
-      .returning({ id: photos.id });
-    if (claimed.length === 0) {
-      await refundCredit(userId, `regenerate:${id}:race-refund`);
-      res.status(409).json({ error: "Photo is already being generated" });
-      return;
     }
     // NOTE: do NOT flip jobs.status to "analyzing" here — this is a single-photo
     // regeneration, not a batch. Other photos in the same job must stay in
@@ -718,28 +747,25 @@ router.post(
 
     const userId = req.userId!;
     try {
-      await chargeCredits(userId, FINAL_CREDIT_COST, `final:${id}`);
+      await chargeAndClaimPhoto({
+        userId,
+        amount: FINAL_CREDIT_COST,
+        reason: `final:${id}`,
+        photoId: id,
+        nextStatus: "finalizing",
+        claimWhereStatuses: ["preview_ready", "error"],
+        extraWhereSql: sql`${photos.finalPath} IS NULL`,
+      });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
         res.status(402).json({ error: "Insufficient credits" });
         return;
       }
+      if (err instanceof PhotoClaimRaceError) {
+        res.status(409).json({ error: "Photo is already being generated" });
+        return;
+      }
       throw err;
-    }
-
-    // Atomic claim: only one concurrent caller can flip the photo into
-    // 'finalizing'. Refund the loser to prevent double-charge.
-    const claimed = await db
-      .update(photos)
-      .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
-      .where(
-        sql`${photos.id} = ${id} AND ${photos.status} NOT IN ('analyzing','finalizing') AND ${photos.finalPath} IS NULL`,
-      )
-      .returning({ id: photos.id });
-    if (claimed.length === 0) {
-      await refundCredits(userId, FINAL_CREDIT_COST, `final:${id}:race-refund`);
-      res.status(409).json({ error: "Photo is already being generated" });
-      return;
     }
     // NOTE: do NOT flip jobs.status to "finalizing" here — this is a single-photo
     // HD render, not a batch. Other photos in the same job must stay in their
@@ -810,26 +836,24 @@ router.post(
     }
 
     try {
-      await chargeCredit(userId, `preview:${id}`);
+      await chargeAndClaimPhoto({
+        userId,
+        amount: 1,
+        reason: `preview:${id}`,
+        photoId: id,
+        nextStatus: "analyzing",
+        claimWhereStatuses: ["uploaded", "error"],
+      });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
         res.status(402).json({ error: "Insufficient credits" });
         return;
       }
+      if (err instanceof PhotoClaimRaceError) {
+        res.status(409).json({ error: "Photo is already being generated" });
+        return;
+      }
       throw err;
-    }
-
-    // Atomic claim: only one concurrent caller can transition the photo
-    // out of 'uploaded'/'error'. Refund the loser to prevent double-charge.
-    const claimed = await db
-      .update(photos)
-      .set({ status: "analyzing", errorMessage: null, updatedAt: new Date() })
-      .where(sql`${photos.id} = ${id} AND ${photos.status} IN ('uploaded','error')`)
-      .returning({ id: photos.id });
-    if (claimed.length === 0) {
-      await refundCredit(userId, `preview:${id}:race-refund`);
-      res.status(409).json({ error: "Photo is already being generated" });
-      return;
     }
     // NOTE: do NOT flip jobs.status to "analyzing" here — this is a single-photo
     // analyze, not a batch. Other photos in the same job must stay in their

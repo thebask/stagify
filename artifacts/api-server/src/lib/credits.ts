@@ -1,10 +1,20 @@
 import { eq, sql } from "drizzle-orm";
-import { db, users, creditTransactions } from "@workspace/db";
+import { db, users, creditTransactions, photos } from "@workspace/db";
 
 export class InsufficientCreditsError extends Error {
   constructor() {
     super("Insufficient credits");
     this.name = "InsufficientCreditsError";
+  }
+}
+
+// Thrown when another concurrent request already claimed the photo
+// (status flipped to analyzing/finalizing in the meantime). The transaction
+// rolls back, so no credits are charged. Caller should map to HTTP 409.
+export class PhotoClaimRaceError extends Error {
+  constructor() {
+    super("Photo is already being generated");
+    this.name = "PhotoClaimRaceError";
   }
 }
 
@@ -93,6 +103,126 @@ export function chargeCredit(userId: string, reason: string): Promise<number> {
 
 export function refundCredit(userId: string, reason: string): Promise<void> {
   return refundCredits(userId, 1, reason);
+}
+
+// Atomically: charge the user, record the ledger row, AND flip the photo
+// into the in-flight status — all in a single DB transaction.
+//
+// Why a single transaction: if the process crashes between the charge and
+// the photo flip, the photo would stay in 'uploaded' and boot/sweep
+// recovery (which only scans analyzing/finalizing) would never refund.
+// The credit would be silently lost. Doing both in one tx eliminates that
+// crash window: either both commit or neither does.
+//
+// `claimWhereStatuses` lists the statuses the photo MUST be in for the
+// claim to succeed. If the photo has already been claimed by another
+// concurrent request, throws PhotoClaimRaceError and the whole transaction
+// (including the charge) rolls back — no double-charge.
+export async function chargeAndClaimPhoto(opts: {
+  userId: string;
+  amount: number;
+  reason: string;
+  photoId: number;
+  nextStatus: "analyzing" | "finalizing";
+  claimWhereStatuses: ReadonlyArray<
+    "uploaded" | "preview_ready" | "final_ready" | "error" | "analyzing" | "finalizing"
+  >;
+  extraSet?: Partial<typeof photos.$inferInsert>;
+  extraWhereSql?: ReturnType<typeof sql>;
+}): Promise<void> {
+  const {
+    userId,
+    amount,
+    reason,
+    photoId,
+    nextStatus,
+    claimWhereStatuses,
+    extraSet,
+    extraWhereSql,
+  } = opts;
+  if (amount <= 0) throw new Error("amount must be > 0");
+  await db.transaction(async (tx) => {
+    const u = await tx
+      .update(users)
+      .set({ credits: sql`${users.credits} - ${amount}`, updatedAt: new Date() })
+      .where(sql`${users.id} = ${userId} AND ${users.credits} >= ${amount}`)
+      .returning({ credits: users.credits });
+    if (u.length === 0) throw new InsufficientCreditsError();
+    await tx
+      .insert(creditTransactions)
+      .values({ userId, delta: -amount, reason });
+    const statusListSql = sql.join(
+      claimWhereStatuses.map((s) => sql`${s}`),
+      sql`, `,
+    );
+    const whereSql = extraWhereSql
+      ? sql`${photos.id} = ${photoId} AND ${photos.status} IN (${statusListSql}) AND ${extraWhereSql}`
+      : sql`${photos.id} = ${photoId} AND ${photos.status} IN (${statusListSql})`;
+    const claimed = await tx
+      .update(photos)
+      .set({
+        status: nextStatus,
+        errorMessage: null,
+        updatedAt: new Date(),
+        ...(extraSet ?? {}),
+      })
+      .where(whereSql)
+      .returning({ id: photos.id });
+    if (claimed.length === 0) throw new PhotoClaimRaceError();
+  });
+}
+
+// Atomically: flip the photo OUT of an in-flight status AND refund the user,
+// in a single DB transaction with an idempotency key.
+//
+// Used by the batch endpoints when a later photo's charge fails after some
+// have already been claimed — we need to undo the earlier claims (refund +
+// reset status). Doing both in one tx with an idempotency key closes the
+// crash window that otherwise causes double-refund: if the process crashes
+// between the refund and the status reset, recovery picks up the still-
+// in-flight photo and refunds it again. With one atomic tx, either both
+// commit or neither does, and recovery's refund uses a different (attempt-
+// scoped) idempotency key so it won't double-spend.
+export async function refundAndResetPhoto(opts: {
+  userId: string;
+  amount: number;
+  reason: string;
+  idempotencyKey: string;
+  photoId: number;
+  fromStatuses: ReadonlyArray<"analyzing" | "finalizing">;
+  toStatus: "uploaded" | "preview_ready" | "error";
+  errorMessage: string | null;
+}): Promise<void> {
+  const { userId, amount, reason, idempotencyKey, photoId, fromStatuses, toStatus, errorMessage } = opts;
+  if (amount <= 0) throw new Error("amount must be > 0");
+  try {
+    await db.transaction(async (tx) => {
+      const statusListSql = sql.join(
+        fromStatuses.map((s) => sql`${s}`),
+        sql`, `,
+      );
+      const flipped = await tx
+        .update(photos)
+        .set({ status: toStatus, errorMessage, updatedAt: new Date() })
+        .where(sql`${photos.id} = ${photoId} AND ${photos.status} IN (${statusListSql})`)
+        .returning({ id: photos.id });
+      // Even if the CAS didn't flip (photo already moved on), we still
+      // refund — the user paid for an attempt that the system aborted.
+      // The idempotency key prevents duplicate refunds across retries.
+      await tx
+        .insert(creditTransactions)
+        .values({ userId, delta: amount, reason, idempotencyKey });
+      await tx
+        .update(users)
+        .set({ credits: sql`${users.credits} + ${amount}`, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+      void flipped;
+    });
+  } catch (err: unknown) {
+    const e = err as { code?: string };
+    if (e?.code === "23505") return; // already refunded for this idempotency key
+    throw err;
+  }
 }
 
 // Atomic & idempotent via the unique index on credit_transactions.stripe_session_id.
