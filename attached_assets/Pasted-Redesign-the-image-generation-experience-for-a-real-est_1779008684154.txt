@@ -1,0 +1,302 @@
+Redesign the image generation experience for a real-estate virtual staging app using GPT-Image-2.
+
+The app must support three generation tiers:
+
+1. Preview
+2. HD
+3. Ultra
+
+The app must support only two output orientations:
+
+- Landscape
+- Portrait
+
+Do not support square output images anywhere in the product.
+
+If the uploaded source image is square, the app must generate a landscape output by default.
+
+Orientation logic:
+
+- If source image is landscape, generate landscape output.
+- If source image is portrait, generate portrait output.
+- If source image is square, generate landscape output.
+
+The output aspect ratios must be:
+
+- Landscape: 3:2
+- Portrait: 2:3
+
+Use the following exact image sizes:
+
+TIER 1 — PREVIEW
+
+Credits:
+- 1 credit
+
+Model:
+- gpt-image-2
+
+Quality:
+- medium
+
+Landscape output:
+- 1536x1024
+
+Portrait output:
+- 1024x1536
+
+Purpose:
+- Professional preview for style approval.
+- It must be good enough for the user to judge the staging concept, furniture layout, visual style, color palette and general realism.
+
+TIER 2 — HD
+
+Credits:
+- 2 credits
+
+Model:
+- gpt-image-2
+
+Quality:
+- high
+
+Landscape output:
+- 1536x1024
+
+Portrait output:
+- 1024x1536
+
+Purpose:
+- Final standard image for real-estate listings, property portals, digital presentations and realtor usage.
+- It must preserve the approved preview concept while improving realism, texture, materials, lighting coherence and photographic polish.
+
+TIER 3 — ULTRA
+
+Credits:
+- 4 credits
+
+Model:
+- gpt-image-2
+
+Quality:
+- high
+
+Landscape output:
+- 3520x2352
+
+Portrait output:
+- 2352x3520
+
+Purpose:
+- Maximum-quality premium image for luxury listings, hero images, brochures, marketing campaigns and high-end property presentations.
+- It must preserve the approved staging concept while generating the highest-quality final output available within the supported 3:2 / 2:3 format.
+
+Important:
+- Ultra must not use 16:9.
+- Ultra must remain in 3:2 landscape or 2:3 portrait.
+- Ultra must not generate square images.
+
+Generation workflow:
+
+STEP 1 — Preview generation
+
+Input:
+- Original uploaded property photo only.
+
+Output:
+- Preview image.
+- Use medium quality.
+- Use the correct output size based on orientation:
+  - landscape: 1536x1024
+  - portrait: 1024x1536
+  - square input: 1536x1024 landscape
+
+The preview must preserve the original property as much as possible:
+- same room
+- same architecture
+- same camera angle
+- same perspective
+- same walls
+- same windows
+- same doors
+- same floor
+- same ceiling
+- same lighting direction
+- same fixed elements
+- same materials
+- same proportions
+
+The preview may add, remove or modify:
+- furniture
+- decoration
+- clutter
+- rugs
+- lamps
+- artwork
+- plants
+- small staging details
+
+The preview must not:
+- change the room layout
+- change architectural elements
+- move windows or doors
+- change the camera angle
+- distort the geometry of the property
+- invent a different room
+
+STEP 2 — HD generation
+
+Input:
+- Original uploaded property photo
+- Approved preview image
+
+Do not generate HD from the preview alone.
+
+The original uploaded property photo is the architectural source of truth.
+
+The approved preview image is the staging and styling source of truth.
+
+Output:
+- HD image.
+- Use high quality.
+- Use the correct output size based on orientation:
+  - landscape: 1536x1024
+  - portrait: 1024x1536
+  - square input: 1536x1024 landscape
+
+HD generation prompt logic:
+
+Use two references.
+
+Reference image 1 is the original property photo and must be treated as the architectural source of truth.
+Preserve its exact room geometry, perspective, camera angle, walls, windows, doors, floor, ceiling, fixed elements, lighting direction, materials and proportions.
+
+Reference image 2 is the approved preview and must be treated as the staging and styling source of truth.
+Replicate the approved furniture layout, decoration choices, color palette, plants, artwork, rugs, lamps and overall staging concept as closely as possible.
+
+The final HD image must look like the approved preview, but with higher rendering quality and stronger fidelity to the original property photo.
+
+Do not invent a new staging concept.
+Do not change the room layout.
+Do not move architectural elements.
+Do not replace windows, floors, walls, doors or fixed features.
+Do not change the camera angle.
+Only improve realism, texture quality, lighting coherence, material quality, sharpness and photographic polish.
+
+STEP 3 — Ultra generation
+
+Input:
+- Original uploaded property photo
+- Approved preview image or approved HD image
+
+Preferred logic:
+- If an approved HD image exists, use original uploaded property photo + approved HD image.
+- If no approved HD image exists, use original uploaded property photo + approved preview image.
+
+Do not generate Ultra from the preview or HD alone.
+
+The original uploaded property photo is always the architectural source of truth.
+
+The approved preview or HD image is the staging and styling source of truth.
+
+Output:
+- Ultra image.
+- Use high quality.
+- Use the correct output size based on orientation:
+  - landscape: 3520x2352
+  - portrait: 2352x3520
+  - square input: 3520x2352 landscape
+
+Ultra generation prompt logic:
+
+Use two references.
+
+Reference image 1 is the original property photo and must be treated as the architectural source of truth.
+Preserve its exact room geometry, perspective, camera angle, walls, windows, doors, floor, ceiling, fixed elements, lighting direction, materials and proportions.
+
+Reference image 2 is the approved Preview or approved HD image and must be treated as the staging and styling source of truth.
+Replicate the approved furniture layout, decoration choices, color palette, plants, artwork, rugs, lamps and overall staging concept as closely as possible.
+
+The final Ultra image must look like the approved staging result, but with maximum output resolution, maximum realism, higher photographic quality, better texture rendering, stronger material fidelity, cleaner lighting, better sharpness and premium real-estate visual quality.
+
+Do not invent a new staging concept.
+Do not change the room layout.
+Do not move architectural elements.
+Do not replace windows, floors, walls, doors or fixed features.
+Do not change the camera angle.
+Do not crop important property details.
+Only improve realism, texture quality, material quality, lighting coherence, sharpness, resolution and photographic polish.
+
+Credit logic:
+
+- Preview generation costs 1 credit.
+- HD generation costs 2 credits.
+- Ultra generation costs 4 credits.
+
+Credit charging rules:
+
+- Charge 1 credit when the user generates a Preview.
+- Charge 2 credits when the user generates an HD image.
+- Charge 4 credits when the user generates an Ultra image.
+- Do not charge extra credits based on orientation.
+- Do not charge extra credits for landscape versus portrait.
+- Do not expose model token costs to the user.
+- The user-facing product must only show the credit cost.
+
+User experience requirements:
+
+The user should experience the workflow as:
+
+1. Upload original property photo.
+2. Choose staging style or provide staging instructions.
+3. Generate Preview for 1 credit.
+4. Review and approve the Preview.
+5. Generate HD for 2 credits using the original photo plus the approved Preview.
+6. Optionally generate Ultra for 4 credits using the original photo plus the approved Preview or approved HD.
+
+Important UX principle:
+
+The HD and Ultra outputs must not surprise the user with a different design.
+They must preserve the staging concept already approved in the Preview.
+
+At the same time, HD and Ultra must not simply upscale the Preview.
+They must use the original uploaded photo to preserve the real property details and the approved Preview or HD to preserve the chosen staging.
+
+Naming in the app:
+
+Use these product names:
+
+- Preview
+- HD
+- Ultra
+
+Do not use:
+- Square
+- Low quality
+- Draft
+- Basic
+- 16:9
+- 4K
+
+Output summary:
+
+Preview:
+- Credits: 1
+- Quality: medium
+- Landscape: 1536x1024
+- Portrait: 1024x1536
+- Square input: generate landscape 1536x1024
+
+HD:
+- Credits: 2
+- Quality: high
+- Landscape: 1536x1024
+- Portrait: 1024x1536
+- Square input: generate landscape 1536x1024
+
+Ultra:
+- Credits: 4
+- Quality: high
+- Landscape: 3520x2352
+- Portrait: 2352x3520
+- Square input: generate landscape 3520x2352
