@@ -1,6 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { Readable } from "stream";
-import { getAuth } from "@clerk/express";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db, photos, jobs } from "@workspace/db";
 import {
@@ -8,6 +7,7 @@ import {
   RequestUploadUrlResponse,
 } from "@workspace/api-zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -19,9 +19,10 @@ const objectStorageService = new ObjectStorageService();
  * The client sends JSON metadata (name, size, contentType) — NOT the file.
  * Then uploads the file directly to the returned presigned URL.
  */
-router.post("/storage/uploads/request-url", async (req: Request, res: Response) => {
-  // Require auth — only signed-in users get a presigned upload URL.
-  const userId = getAuth(req)?.userId;
+router.post("/storage/uploads/request-url", requireAuth, async (req: Request, res: Response) => {
+  // requireAuth has populated req.userId (and respected impersonation, so an
+  // admin viewing-as another user uploads into that user's namespace).
+  const userId = req.userId;
   if (!userId) {
     res.status(401).json({ error: "Unauthorized" });
     return;
@@ -99,8 +100,12 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
  * This is what prevents anyone with a guessed UUID from downloading
  * another agent's listing photos.
  */
-router.get("/storage/objects/*path", async (req: Request, res: Response) => {
-  const userId = getAuth(req)?.userId;
+router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Response) => {
+  // Use req.userId (not getAuth(req).userId) so that admin impersonation is
+  // respected: when an admin is viewing-as another user, ownership is checked
+  // against that user's jobs, not the admin's. Without this, every photo
+  // request during an impersonation session returned 403.
+  const userId = req.userId;
   if (!userId) {
     res.status(401).json({ error: "Unauthorized" });
     return;

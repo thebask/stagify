@@ -392,6 +392,15 @@ router.post("/users/:keepId/merge/:dropId", async (req: Request, res: Response) 
   });
 });
 
+// IMPORTANT: declare the literal "/impersonate/stop" route BEFORE the
+// parameterized "/impersonate/:id" route. Otherwise Express matches the
+// literal word "stop" as :id and returns 404 (no user with id "stop"),
+// which would leave admins permanently stuck in an impersonation session.
+router.post("/impersonate/stop", async (_req: Request, res: Response) => {
+  res.setHeader("Set-Cookie", clearImpersonationCookie());
+  res.json({ ok: true });
+});
+
 // Start impersonating a user. Sets a signed HttpOnly cookie; subsequent
 // requests from this admin act as the target user (req.userId override in
 // requireAuth) while req.userEmail stays the admin's email so admin gates
@@ -409,11 +418,6 @@ router.post("/impersonate/:id", async (req: Request, res: Response) => {
   }
   res.setHeader("Set-Cookie", makeImpersonationCookie(target.id));
   res.json({ userId: target.id, email: target.email ?? null });
-});
-
-router.post("/impersonate/stop", async (_req: Request, res: Response) => {
-  res.setHeader("Set-Cookie", clearImpersonationCookie());
-  res.json({ ok: true });
 });
 
 export default router;
