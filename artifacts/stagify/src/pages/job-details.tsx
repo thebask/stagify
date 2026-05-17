@@ -262,10 +262,23 @@ export function JobDetails() {
     query: {
       enabled: !!jobId,
       queryKey: getGetJobQueryKey(jobId),
-      // Poll every 3s if analyzing or finalizing
+      // Poll every 3s if the job OR any single photo is processing. Single-photo
+      // HD/Ultra regenerations do NOT flip job.status (by design — other photos
+      // should not show "Waiting to start…"), so we must also watch each photo's
+      // status, otherwise the UI freezes on the optimistic "finalizing" state
+      // and never reconciles with the server.
       refetchInterval: (query) => {
-        const status = query.state.data?.status;
-        return status === "analyzing" || status === "finalizing" ? 3000 : false;
+        const data = query.state.data;
+        const jobStatus = data?.status;
+        if (jobStatus === "analyzing" || jobStatus === "finalizing") return 3000;
+        const photos = data?.photos;
+        if (Array.isArray(photos)) {
+          const anyBusy = photos.some(
+            (p) => p?.status === "analyzing" || p?.status === "finalizing",
+          );
+          if (anyBusy) return 3000;
+        }
+        return false;
       }
     }
   });
