@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import {
   useGetMyCredits,
@@ -7,6 +8,7 @@ import {
   useAdminGetUsage,
   useAdminListPayments,
   useAdminGrantCredits,
+  useAdminStartImpersonation,
   getAdminListUsersQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,6 +26,7 @@ import {
   CreditCard,
   Shield,
   Gift,
+  UserCog,
   X,
 } from "lucide-react";
 
@@ -178,9 +181,36 @@ type SortKey = "createdAt" | "engagementScore" | "revenueCents" | "jobsCount" | 
 
 function UsersTab() {
   const { data, isLoading } = useAdminListUsers();
+  const { data: me } = useGetMyCredits();
+  const startImp = useAdminStartImpersonation();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [, navigate] = useLocation();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("engagementScore");
   const [grantTarget, setGrantTarget] = useState<{ id: string; email: string | null } | null>(null);
+  const [impPending, setImpPending] = useState<string | null>(null);
+
+  const impersonate = async (u: { id: string; email: string | null }) => {
+    setImpPending(u.id);
+    try {
+      await startImp.mutateAsync({ id: u.id });
+      await qc.invalidateQueries();
+      toast({
+        title: "Impersonating",
+        description: `Now acting as ${u.email ?? u.id}.`,
+      });
+      navigate("/app");
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Could not impersonate",
+        description: "Please try again.",
+      });
+    } finally {
+      setImpPending(null);
+    }
+  };
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -264,15 +294,30 @@ function UsersTab() {
                 <td className="px-4 py-3 text-muted-foreground text-xs">
                   {u.lastActivityAt ? format(new Date(u.lastActivityAt), "MMM d, HH:mm") : "—"}
                 </td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setGrantTarget({ id: u.id, email: u.email ?? null })}
-                    className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border hover:bg-accent"
-                    data-testid={`btn-grant-${u.id}`}
-                  >
-                    <Gift className="w-3 h-3" /> Credits
-                  </button>
+                <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setGrantTarget({ id: u.id, email: u.email ?? null })}
+                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border hover:bg-accent"
+                      data-testid={`btn-grant-${u.id}`}
+                    >
+                      <Gift className="w-3 h-3" /> Credits
+                    </button>
+                    {u.id !== me?.impersonating?.id && (
+                      <button
+                        type="button"
+                        onClick={() => impersonate({ id: u.id, email: u.email ?? null })}
+                        disabled={impPending === u.id}
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border hover:bg-accent disabled:opacity-60"
+                        data-testid={`btn-impersonate-${u.id}`}
+                        title="View the app as this user"
+                      >
+                        <UserCog className="w-3 h-3" />
+                        {impPending === u.id ? "…" : "View as"}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

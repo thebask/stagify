@@ -37,6 +37,8 @@ with a "Virtually staged photo" disclosure watermark.
 - `artifacts/api-server/src/lib/staging.ts` — AI pipeline (vision + prompt + image edit)
 - `artifacts/api-server/src/lib/objectStorage.ts` — GCS upload/download via internal signer
 - `artifacts/api-server/src/lib/credits.ts` — credit grant/refund helpers, signup bonus
+- `artifacts/api-server/src/lib/impersonation.ts` — signed cookie helpers for admin "View as user"
+- `artifacts/api-server/src/middlewares/requireAdmin.ts` — `ADMIN_EMAILS` env allowlist (comma-separated)
 - `artifacts/stagify/src/pages/{landing,home,new-job,job-details}.tsx` — main UI
 - `artifacts/stagify/src/components/{layout,buy-credits-modal}.tsx` — shell + Stripe checkout entry
 - `artifacts/stagify/src/index.css` — editorial palette (cream + olive) and typography (Fraunces serif + Plus Jakarta Sans)
@@ -95,6 +97,24 @@ output should look like. Both the AI prompt (`staging.ts:FIXED_PREAMBLE` →
 ## User preferences
 
 _Populate as you build — explicit user instructions worth remembering across sessions._
+
+## Admin
+
+- Admins are identified by the `ADMIN_EMAILS` env var (comma-separated lowercase
+  emails). When the caller's Clerk email is in that set, `/credits/me` returns
+  `isAdmin: true`, which unlocks the Admin link in the user menu and the
+  `/app/admin` dashboard (overview / users / usage / payments).
+- **Impersonation ("View as user")**: in the Users tab the admin clicks
+  "View as" on any row → `POST /admin/impersonate/:id` sets a signed HttpOnly
+  cookie `stagify_impersonate` (HMAC-SHA256 over `SESSION_SECRET`, 8h TTL).
+  On every subsequent request, `requireAuth` validates the cookie, overrides
+  `req.userId` to the target user, but **keeps `req.userEmail` at the admin's
+  real email** so `requireAdmin` keeps passing and the admin can stop the
+  session. An amber banner at the top of every page shows "Impersonating
+  <email> — Exit impersonation" (`POST /admin/impersonate/stop` clears the
+  cookie). Moderation while impersonated reuses the existing per-user
+  endpoints (delete photo/job, regenerate, etc.) — no separate admin routes
+  needed.
 
 ## Operations & monitoring
 

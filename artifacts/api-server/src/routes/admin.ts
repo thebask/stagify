@@ -3,6 +3,10 @@ import { sql, eq } from "drizzle-orm";
 import { db, users } from "@workspace/db";
 import { CREDIT_PACKS } from "./credits";
 import { addCredits } from "../lib/credits";
+import {
+  makeImpersonationCookie,
+  clearImpersonationCookie,
+} from "../lib/impersonation";
 
 const router: IRouter = Router();
 
@@ -332,6 +336,30 @@ router.post("/users/:id/grant-credits", async (req: Request, res: Response) => {
   await addCredits(targetId, amount, reason);
   const [updated] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
   res.json({ userId: targetId, credits: updated?.credits ?? 0, granted: amount });
+});
+
+// Start impersonating a user. Sets a signed HttpOnly cookie; subsequent
+// requests from this admin act as the target user (req.userId override in
+// requireAuth) while req.userEmail stays the admin's email so admin gates
+// continue to allow stopping impersonation.
+router.post("/impersonate/:id", async (req: Request, res: Response) => {
+  const targetId = req.params["id"] as string | undefined;
+  if (!targetId || typeof targetId !== "string") {
+    res.status(400).json({ error: "Missing user id" });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.setHeader("Set-Cookie", makeImpersonationCookie(target.id));
+  res.json({ userId: target.id, email: target.email ?? null });
+});
+
+router.post("/impersonate/stop", async (_req: Request, res: Response) => {
+  res.setHeader("Set-Cookie", clearImpersonationCookie());
+  res.json({ ok: true });
 });
 
 export default router;

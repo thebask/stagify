@@ -1,7 +1,13 @@
 import { Link, useLocation } from "wouter";
 import { Show, useUser, useClerk } from "@clerk/react";
-import { Sparkles, LogOut, User as UserIcon, Settings, Shield, Loader2 } from "lucide-react";
-import { useGetMyCredits, useListJobs, getListJobsQueryKey } from "@workspace/api-client-react";
+import { Sparkles, LogOut, User as UserIcon, Settings, Shield, Loader2, UserCog } from "lucide-react";
+import {
+  useGetMyCredits,
+  useListJobs,
+  getListJobsQueryKey,
+  useAdminStopImpersonation,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BuyCreditsModal } from "./buy-credits-modal";
 import { paymentsEnabled } from "@/lib/payments";
@@ -141,10 +147,52 @@ function UserMenu() {
   );
 }
 
+function ImpersonationBanner() {
+  const { data: me } = useGetMyCredits();
+  const stop = useAdminStopImpersonation();
+  const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  if (!me?.impersonating) return null;
+  const target = me.impersonating;
+  const exit = async () => {
+    try {
+      await stop.mutateAsync();
+    } catch {
+      // Even if the API call fails, clearing the cookie via subsequent
+      // queries is safest — fall through to a full state reset.
+    }
+    await qc.invalidateQueries();
+    navigate("/app/admin");
+  };
+  return (
+    <div className="w-full bg-amber-500 text-amber-950 text-sm">
+      <div className="container mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <UserCog className="w-4 h-4 shrink-0" />
+          <span className="truncate">
+            <span className="font-medium">Impersonating</span>{" "}
+            <span className="truncate">{target.email ?? target.id}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={exit}
+          disabled={stop.isPending}
+          className="text-xs font-medium px-3 py-1 rounded-md bg-amber-950 text-amber-50 hover:bg-amber-900 disabled:opacity-60 whitespace-nowrap"
+          data-testid="btn-stop-impersonation"
+        >
+          {stop.isPending ? "Exiting…" : "Exit impersonation"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Layout({ children }: LayoutProps) {
   const [buyOpen, setBuyOpen] = useState(false);
   return (
     <div className="min-h-[100dvh] flex flex-col w-full bg-background selection:bg-primary selection:text-primary-foreground">
+      <ImpersonationBanner />
       <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-sm">
         <div className="container mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link

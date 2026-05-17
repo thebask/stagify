@@ -5,9 +5,11 @@
  * Stagify API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CreditsBalanceImpersonating } from "./creditsBalanceImpersonating";
 
 export interface CreditsBalance {
   credits: number;
   signupBonusGranted: boolean;
   isAdmin: boolean;
+  impersonating?: CreditsBalanceImpersonating;
 }

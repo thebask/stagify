@@ -57,6 +57,12 @@ export const GetMyCreditsResponse = zod.object({
   credits: zod.number(),
   signupBonusGranted: zod.boolean(),
   isAdmin: zod.boolean(),
+  impersonating: zod
+    .object({
+      id: zod.string(),
+      email: zod.string().nullish(),
+    })
+    .nullish(),
 });
 
 /**
@@ -183,6 +189,25 @@ export const AdminGrantCreditsResponse = zod.object({
   userId: zod.string(),
   credits: zod.number(),
   granted: zod.number(),
+});
+
+/**
+ * @summary Start impersonating a user (admin only)
+ */
+export const AdminStartImpersonationParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminStartImpersonationResponse = zod.object({
+  userId: zod.string(),
+  email: zod.string().nullish(),
+});
+
+/**
+ * @summary Stop impersonating (admin only)
+ */
+export const AdminStopImpersonationResponse = zod.object({
+  ok: zod.boolean(),
 });
 
 /**

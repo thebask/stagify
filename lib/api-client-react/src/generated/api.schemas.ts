@@ -124,10 +124,21 @@ export interface RestorePreviewBody {
   previewPath: string;
 }
 
+export type CreditsBalanceImpersonating = {
+  id: string;
+  email?: string | null;
+} | null;
+
 export interface CreditsBalance {
   credits: number;
   signupBonusGranted: boolean;
   isAdmin: boolean;
+  impersonating?: CreditsBalanceImpersonating;
+}
+
+export interface AdminImpersonateResult {
+  userId: string;
+  email?: string | null;
 }
 
 export interface CreditPack {
@@ -235,3 +246,7 @@ export type ListCreditTransactionsParams = {
 };
 
 export type ExportAccount200 = { [key: string]: unknown };
+
+export type AdminStopImpersonation200 = {
+  ok: boolean;
+};

@@ -268,6 +268,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminGrantCreditsResult"
+  /admin/impersonate/{id}:
+    post:
+      operationId: adminStartImpersonation
+      tags: [admin]
+      summary: Start impersonating a user (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Impersonation started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminImpersonateResult"
+  /admin/impersonate/stop:
+    post:
+      operationId: adminStopImpersonation
+      tags: [admin]
+      summary: Stop impersonating (admin only)
+      responses:
+        "200":
+          description: Impersonation cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
   /admin/payments:
     get:
       operationId: adminListPayments
@@ -1014,6 +1048,25 @@ components:
           type: boolean
         isAdmin:
           type: boolean
+        impersonating:
+          nullable: true
+          type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+            email:
+              nullable: true
+              type: string
+    AdminImpersonateResult:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+        email:
+          nullable: true
+          type: string
     CreditPack:
       type: object
       required: [id, credits, priceCents, currency, label]

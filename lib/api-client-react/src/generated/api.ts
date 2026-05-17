@@ -20,8 +20,10 @@ import type {
   AddPhotoBody,
   AdminGrantCreditsBody,
   AdminGrantCreditsResult,
+  AdminImpersonateResult,
   AdminOverview,
   AdminPaymentRow,
+  AdminStopImpersonation200,
   AdminUsageDay,
   AdminUserRow,
   ApprovePhotoBody,
@@ -1198,6 +1200,177 @@ export const useAdminGrantCredits = <
   TContext
 > => {
   return useMutation(getAdminGrantCreditsMutationOptions(options));
+};
+
+/**
+ * @summary Start impersonating a user (admin only)
+ */
+export const getAdminStartImpersonationUrl = (id: string) => {
+  return `/api/admin/impersonate/${id}`;
+};
+
+export const adminStartImpersonation = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AdminImpersonateResult> => {
+  return customFetch<AdminImpersonateResult>(
+    getAdminStartImpersonationUrl(id),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getAdminStartImpersonationMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminStartImpersonation>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminStartImpersonation>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["adminStartImpersonation"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminStartImpersonation>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminStartImpersonation(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminStartImpersonationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminStartImpersonation>>
+>;
+
+export type AdminStartImpersonationMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Start impersonating a user (admin only)
+ */
+export const useAdminStartImpersonation = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminStartImpersonation>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminStartImpersonation>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getAdminStartImpersonationMutationOptions(options));
+};
+
+/**
+ * @summary Stop impersonating (admin only)
+ */
+export const getAdminStopImpersonationUrl = () => {
+  return `/api/admin/impersonate/stop`;
+};
+
+export const adminStopImpersonation = async (
+  options?: RequestInit,
+): Promise<AdminStopImpersonation200> => {
+  return customFetch<AdminStopImpersonation200>(
+    getAdminStopImpersonationUrl(),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getAdminStopImpersonationMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminStopImpersonation>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminStopImpersonation>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["adminStopImpersonation"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminStopImpersonation>>,
+    void
+  > = () => {
+    return adminStopImpersonation(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminStopImpersonationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminStopImpersonation>>
+>;
+
+export type AdminStopImpersonationMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Stop impersonating (admin only)
+ */
+export const useAdminStopImpersonation = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminStopImpersonation>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminStopImpersonation>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getAdminStopImpersonationMutationOptions(options));
 };
 
 /**

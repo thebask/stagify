@@ -2,6 +2,8 @@ import type { Request, Response, NextFunction } from "express";
 import { getAuth, clerkClient } from "@clerk/express";
 import { eq } from "drizzle-orm";
 import { db, users, creditTransactions } from "@workspace/db";
+import { isAdminEmail } from "./requireAdmin";
+import { readImpersonatedUserId } from "../lib/impersonation";
 
 const SIGNUP_BONUS_CREDITS = 5;
 
@@ -11,6 +13,12 @@ declare global {
     interface Request {
       userId?: string;
       userEmail?: string | null;
+      // When an admin is impersonating another user, `userId` is the
+      // impersonated user's id (so all DB queries operate on their data) and
+      // `userEmail` stays the real admin's email (so the admin gate keeps
+      // passing). `impersonating` carries the impersonated user's id and email
+      // so /credits/me can surface the banner state to the frontend.
+      impersonating?: { id: string; email: string | null } | null;
     }
   }
 }
@@ -71,8 +79,28 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       }
     }
     const userRow = await ensureUserRow(userId, email);
-    req.userId = userId;
-    req.userEmail = email ?? userRow.email ?? null;
+    const resolvedEmail = email ?? userRow.email ?? null;
+
+    // Admin impersonation: if the real caller is an admin AND a valid signed
+    // impersonation cookie is present, override req.userId so downstream
+    // handlers operate on the impersonated user's data. Keep req.userEmail at
+    // the admin's email so requireAdmin and isAdmin checks continue to work
+    // (impersonation does NOT escalate permissions for the target user).
+    let impersonating: { id: string; email: string | null } | null = null;
+    const impersonatedId = readImpersonatedUserId(req);
+    if (impersonatedId && isAdminEmail(resolvedEmail) && impersonatedId !== userId) {
+      const [target] = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, impersonatedId))
+        .limit(1);
+      if (target) {
+        impersonating = { id: target.id, email: target.email ?? null };
+      }
+    }
+    req.userId = impersonating ? impersonating.id : userId;
+    req.userEmail = resolvedEmail;
+    req.impersonating = impersonating;
     next();
   } catch (err) {
     req.log?.error({ err }, "requireAuth failed");
