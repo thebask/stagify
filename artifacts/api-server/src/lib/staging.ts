@@ -736,15 +736,24 @@ function buildTwoRefPrompt(tier: "hd" | "ultra"): string {
       : "Render at high quality with strong realism, photographic polish, clean lighting, accurate textures and materials, and crisp sharpness.";
   return [
     "You are given TWO reference images for a real-estate virtual staging task.",
-    "REFERENCE IMAGE 1 is the ORIGINAL property photo and is the ARCHITECTURAL source of truth.",
-    "Preserve from REFERENCE 1, pixel-faithfully: room geometry, camera angle, perspective, walls, windows, doors, floor, ceiling, fixed elements, lighting direction, materials, and proportions.",
-    "REFERENCE IMAGE 2 is the APPROVED staging and is the STAGING source of truth.",
-    "Replicate from REFERENCE 2, as closely as possible: furniture layout, furniture pieces, decoration choices, color palette, plants, artwork, rugs, lamps, and the overall staging concept.",
-    "The output must look like REFERENCE 2 (the approved staging), but with stronger fidelity to REFERENCE 1 and higher rendering quality.",
-    "Do NOT invent a new staging concept. Do NOT change the room layout. Do NOT move architectural elements. Do NOT replace windows, floors, walls, doors, or fixed features. Do NOT change the camera angle. Do NOT crop important property details.",
+    "REFERENCE IMAGE 1 is the ORIGINAL property photo. It is the ABSOLUTE source of truth for everything that already exists in it.",
+    "REFERENCE IMAGE 2 is the APPROVED staging concept. Use it ONLY as a guide for furniture/decor to add into the empty areas of REFERENCE 1.",
+    "Rules — REFERENCE 1 (must be preserved pixel-faithfully):",
+    "- Room geometry, camera angle, perspective, framing, crop.",
+    "- Walls, windows, doors, floor, ceiling, lights, outlets, switches, vents.",
+    "- All fixed elements: cabinets, countertops, sinks, faucets, appliances, backsplash, tiles, baseboards, trim, blinds, curtains, hardware.",
+    "- All objects already present on counters, shelves, walls, or floor in REFERENCE 1 — including cutting boards, utensil holders, fruit bowls, small plants, soap dispensers, jars, towels, decor, photos, signs. Keep their exact shape, count, position, size, color, and material. Do not duplicate, swap, restyle, or remove them.",
+    "- Lighting direction and color temperature, materials, textures, and proportions.",
+    "Rules — REFERENCE 2 (use ONLY where REFERENCE 1 is empty floor or empty wall):",
+    "- Add furniture (dining tables, chairs, sofas, beds, rugs, lamps) and large wall art into the empty zones of REFERENCE 1, matching the staging concept, layout and color palette of REFERENCE 2 as closely as possible.",
+    "- If a piece in REFERENCE 2 sits on top of or replaces an existing object from REFERENCE 1, keep the REFERENCE 1 object and adapt the staging to coexist with it.",
+    "- Do NOT copy from REFERENCE 2 any item that would alter, overlap or replace anything already shown in REFERENCE 1.",
+    "Hard prohibitions:",
+    "- Do NOT invent a new room layout. Do NOT move architectural elements. Do NOT change the camera angle or crop. Do NOT replace windows, floors, walls, doors, fixtures, cabinets, or fixed features.",
+    "- Do NOT modify the kitchen / bathroom / built-in areas in any way other than improving photographic quality.",
+    "- No people, no pets, no text overlays. TV / monitor screens must remain OFF.",
     qualityLine,
-    "Only improve realism, texture quality, material fidelity, lighting coherence, sharpness, and photographic polish.",
-    "No people, no pets, no text overlays. TV / monitor screens must remain OFF.",
+    "Only improve realism, texture quality, material fidelity, lighting coherence, sharpness, and photographic polish — never the content of REFERENCE 1.",
   ].join(" ");
 }
 
