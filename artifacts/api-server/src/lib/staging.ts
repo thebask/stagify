@@ -334,11 +334,18 @@ export async function downloadObjectToTemp(
   };
 }
 
-// We use gpt-image-2 by default. Allowed sizes used here: 1024x1024,
-// 1536x1024, 1024x1536. Pick the output size to match the source orientation
-// so portrait phone shots stay portrait and landscape shots stay landscape,
-// then center-crop the generated image to a clean 16:9 / 9:16 / 1:1 aspect ratio.
-type GenSize = "1024x1024" | "1536x1024" | "1024x1536";
+// We use gpt-image-2 by default. Tier-aware output sizes:
+//   Preview / HD : 1536x1024 (landscape) or 1024x1536 (portrait)
+//   Ultra        : 3520x2352 (landscape) or 2352x3520 (portrait)
+// We never produce square outputs — if the source is square, we output
+// landscape. After generation we center-crop to a clean 3:2 / 2:3 aspect.
+type GenSize =
+  | "1536x1024"
+  | "1024x1536"
+  | "3520x2352"
+  | "2352x3520";
+
+export type RenderTier = "preview" | "hd" | "ultra";
 
 // Geometric pre-rectification using sharp.
 // Rotates the source by -angleDegrees (so a CW-tilted source becomes level),
@@ -394,19 +401,22 @@ async function rectifyTiltToFile(
 
 async function pickSizeForSource(
   filePath: string,
-): Promise<{ size: GenSize; targetRatio: number }> {
+  tier: RenderTier,
+): Promise<{ size: GenSize; targetRatio: number; orientation: "landscape" | "portrait" }> {
   // Use auto-orientation so EXIF rotation (common on phone photos) is honored.
   const meta = await sharp(filePath).rotate().metadata();
   const w = meta.width ?? 0;
   const h = meta.height ?? 0;
-  if (!w || !h) return { size: "1536x1024", targetRatio: 16 / 9 };
-  const ratio = w / h;
-  // Treat near-square as square; otherwise pick portrait or landscape.
-  if (ratio > 1.15) return { size: "1536x1024", targetRatio: 16 / 9 };
-  // Portrait: keep the 2:3 native ratio from gpt-image-2 (no crop) so vertical
-  // shots aren't shaved on the sides — real-estate spec is 3:2 / 2:3, not 9:16.
-  if (ratio < 1 / 1.15) return { size: "1024x1536", targetRatio: 2 / 3 };
-  return { size: "1024x1024", targetRatio: 1 };
+  const ratio = w && h ? w / h : 1;
+  // Spec: never produce square. Square input → landscape output.
+  const orientation: "landscape" | "portrait" = ratio < 1 / 1.05 ? "portrait" : "landscape";
+  const targetRatio = orientation === "landscape" ? 3 / 2 : 2 / 3;
+  if (tier === "ultra") {
+    const size: GenSize = orientation === "landscape" ? "3520x2352" : "2352x3520";
+    return { size, targetRatio, orientation };
+  }
+  const size: GenSize = orientation === "landscape" ? "1536x1024" : "1024x1536";
+  return { size, targetRatio, orientation };
 }
 
 async function cropToAspect(buffer: Buffer, targetRatio: number): Promise<Buffer> {
@@ -542,29 +552,36 @@ async function normalizeToPng(
 }
 
 async function editImageBuffer(
-  filePath: string,
-  contentType: string,
+  inputs: Array<{ filePath: string; contentType: string }>,
   prompt: string,
-  size: "1024x1024" | "1536x1024" | "1024x1536",
+  size: GenSize,
   quality: "low" | "medium" | "high" = "medium",
 ): Promise<Buffer> {
-  const normalized = await normalizeToPng(filePath, contentType);
-  const file = await toFile(normalized.buffer, normalized.filename, {
-    type: normalized.type,
-  });
+  if (inputs.length === 0) throw new Error("editImageBuffer: no inputs");
+  const files = await Promise.all(
+    inputs.map(async (inp, i) => {
+      const normalized = await normalizeToPng(inp.filePath, inp.contentType);
+      return toFile(
+        normalized.buffer,
+        i === 0 ? normalized.filename : `image_${i}.png`,
+        { type: normalized.type },
+      );
+    }),
+  );
+  // gpt-image-2 accepts a single file OR an array of files when multiple
+  // reference images are needed (HD/Ultra: original + staging reference).
   const params: Record<string, unknown> = {
     model: pickEditModel(),
-    image: file,
+    image: files.length === 1 ? files[0] : files,
     prompt,
     size,
     quality,
   };
-  // Hard timeout so a stuck image-edit call cannot block a photo in
-  // "analyzing"/"finalizing" forever. gpt-image-2 high-quality can take ~90s;
-  // we allow up to 4 minutes per call, then fail the photo.
+  // Hard timeout. Ultra at 3520x2352 can be very slow, so we allow up to
+  // 6 minutes per call before failing the photo.
   const response = await (imageClient.images.edit as (p: unknown, o: unknown) => Promise<{ data?: Array<{ b64_json?: string }> }>)(
     params,
-    { timeout: 240_000, maxRetries: 1 },
+    { timeout: 360_000, maxRetries: 1 },
   );
   const b64 = response.data?.[0]?.b64_json ?? "";
   return Buffer.from(b64, "base64");
@@ -685,13 +702,12 @@ export async function runPreviewPipeline(
     }
 
     const prompt = buildPrompt(vision, userNotes, accents);
-    const { size, targetRatio } = await pickSizeForSource(workingFilePath);
+    const { size, targetRatio } = await pickSizeForSource(workingFilePath, "preview");
     const rawBuffer = await editImageBuffer(
-      workingFilePath,
-      workingContentType,
+      [{ filePath: workingFilePath, contentType: workingContentType }],
       prompt,
       size,
-      "low",
+      "medium",
     );
     const buffer = await cropToAspect(rawBuffer, targetRatio);
     const previewObjectPath = await uploadBufferToStorage(storage, buffer);
@@ -702,48 +718,98 @@ export async function runPreviewPipeline(
   }
 }
 
-// HD final is generated FROM the approved preview (not from the original empty
-// room). We pass a strict "preserve composition" prompt so the model only
-// upgrades detail/quality without re-staging the room — otherwise the user
-// would get a different result than the one they approved.
-const HD_PRESERVE_PROMPT = [
-  "Re-render this exact image at high quality and high detail.",
-  "Preserve every element exactly as shown: composition, framing, perspective,",
-  "camera angle, all furniture and decor (same pieces, same colors, same",
-  "positions), lighting, shadows, color palette, materials and textures, wall",
-  "and floor finishes, windows, and the view outside. Do not add, remove,",
-  "move, replace, or restyle anything. Only enhance sharpness, micro-detail,",
-  "texture fidelity and overall image quality. The output must look like a",
-  "higher-resolution version of the input, not a new staging.",
-].join(" ");
+// HD and Ultra both use TWO reference images:
+//   Reference 1 = the ORIGINAL property photo (architectural source of truth:
+//                 room geometry, perspective, camera angle, walls, windows,
+//                 doors, floor, ceiling, fixed elements, lighting direction,
+//                 materials, proportions).
+//   Reference 2 = the APPROVED staging image (preview for HD; HD or preview
+//                 for Ultra). This is the staging/styling source of truth:
+//                 furniture layout, decoration, colors, plants, artwork,
+//                 rugs, lamps.
+// The result must look like the approved staging, but with stronger fidelity
+// to the original property and higher rendering quality.
+function buildTwoRefPrompt(tier: "hd" | "ultra"): string {
+  const qualityLine =
+    tier === "ultra"
+      ? "Render at maximum quality, maximum realism, premium real-estate visual polish, cleanest lighting, strongest texture and material fidelity, finest sharpness."
+      : "Render at high quality with strong realism, photographic polish, clean lighting, accurate textures and materials, and crisp sharpness.";
+  return [
+    "You are given TWO reference images for a real-estate virtual staging task.",
+    "REFERENCE IMAGE 1 is the ORIGINAL property photo and is the ARCHITECTURAL source of truth.",
+    "Preserve from REFERENCE 1, pixel-faithfully: room geometry, camera angle, perspective, walls, windows, doors, floor, ceiling, fixed elements, lighting direction, materials, and proportions.",
+    "REFERENCE IMAGE 2 is the APPROVED staging and is the STAGING source of truth.",
+    "Replicate from REFERENCE 2, as closely as possible: furniture layout, furniture pieces, decoration choices, color palette, plants, artwork, rugs, lamps, and the overall staging concept.",
+    "The output must look like REFERENCE 2 (the approved staging), but with stronger fidelity to REFERENCE 1 and higher rendering quality.",
+    "Do NOT invent a new staging concept. Do NOT change the room layout. Do NOT move architectural elements. Do NOT replace windows, floors, walls, doors, or fixed features. Do NOT change the camera angle. Do NOT crop important property details.",
+    qualityLine,
+    "Only improve realism, texture quality, material fidelity, lighting coherence, sharpness, and photographic polish.",
+    "No people, no pets, no text overlays. TV / monitor screens must remain OFF.",
+  ].join(" ");
+}
 
-export async function runFinalPipeline(
+async function runTwoRefPipeline(
   storage: ObjectStorageService,
-  approvedPreviewObjectPath: string,
-): Promise<{ finalObjectPath: string }> {
+  originalObjectPath: string,
+  stagingRefObjectPath: string,
+  tier: "hd" | "ultra",
+): Promise<{ outputObjectPath: string }> {
   const id = randomUUID().slice(0, 8);
   logger.info(
-    { id, approvedPreviewObjectPath },
-    "Final pipeline starting (from approved preview)",
+    { id, tier, originalObjectPath, stagingRefObjectPath },
+    `${tier.toUpperCase()} pipeline starting (original + staging ref)`,
   );
-  const { filePath, cleanup, contentType } = await downloadObjectToTemp(
-    storage,
-    approvedPreviewObjectPath,
-  );
+  const original = await downloadObjectToTemp(storage, originalObjectPath);
+  const stagingRef = await downloadObjectToTemp(storage, stagingRefObjectPath);
   try {
-    const { size, targetRatio } = await pickSizeForSource(filePath);
+    // Orientation/size is driven by the ORIGINAL — that's the architectural
+    // truth and what the agent uploaded.
+    const { size, targetRatio } = await pickSizeForSource(original.filePath, tier);
+    const prompt = buildTwoRefPrompt(tier);
     const rawBuffer = await editImageBuffer(
-      filePath,
-      contentType,
-      HD_PRESERVE_PROMPT,
+      [
+        { filePath: original.filePath, contentType: original.contentType },
+        { filePath: stagingRef.filePath, contentType: stagingRef.contentType },
+      ],
+      prompt,
       size,
       "high",
     );
     const buffer = await cropToAspect(rawBuffer, targetRatio);
-    const finalObjectPath = await uploadBufferToStorage(storage, buffer);
-    logger.info({ id, finalObjectPath }, "Final pipeline done");
-    return { finalObjectPath };
+    const outputObjectPath = await uploadBufferToStorage(storage, buffer);
+    logger.info({ id, tier, outputObjectPath }, `${tier.toUpperCase()} pipeline done`);
+    return { outputObjectPath };
   } finally {
-    cleanup();
+    original.cleanup();
+    stagingRef.cleanup();
   }
+}
+
+export async function runHdPipeline(
+  storage: ObjectStorageService,
+  originalObjectPath: string,
+  approvedPreviewObjectPath: string,
+): Promise<{ hdObjectPath: string }> {
+  const { outputObjectPath } = await runTwoRefPipeline(
+    storage,
+    originalObjectPath,
+    approvedPreviewObjectPath,
+    "hd",
+  );
+  return { hdObjectPath: outputObjectPath };
+}
+
+export async function runUltraPipeline(
+  storage: ObjectStorageService,
+  originalObjectPath: string,
+  // Caller picks: approved HD if available, else approved preview.
+  approvedStagingObjectPath: string,
+): Promise<{ ultraObjectPath: string }> {
+  const { outputObjectPath } = await runTwoRefPipeline(
+    storage,
+    originalObjectPath,
+    approvedStagingObjectPath,
+    "ultra",
+  );
+  return { ultraObjectPath: outputObjectPath };
 }

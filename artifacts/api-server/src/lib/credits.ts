@@ -190,7 +190,7 @@ export async function refundAndResetPhoto(opts: {
   idempotencyKey: string;
   photoId: number;
   fromStatuses: ReadonlyArray<"analyzing" | "finalizing">;
-  toStatus: "uploaded" | "preview_ready" | "error";
+  toStatus: "uploaded" | "preview_ready" | "final_ready" | "error";
   errorMessage: string | null;
 }): Promise<void> {
   const { userId, amount, reason, idempotencyKey, photoId, fromStatuses, toStatus, errorMessage } = opts;

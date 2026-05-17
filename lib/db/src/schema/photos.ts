@@ -19,7 +19,17 @@ export const photos = pgTable("photos", {
   originalName: text("original_name").notNull(),
   previewPath: text("preview_path"),
   previousPreviews: jsonb("previous_previews").$type<string[]>().notNull().default([]),
+  // HD render (gpt-image-2 high quality at 1536x1024 / 1024x1536).
+  // Historically called "final_path"; kept that DB column name to avoid
+  // a data migration. In product copy this is the "HD" tier.
   finalPath: text("final_path"),
+  // Ultra render (gpt-image-2 high quality at 3520x2352 / 2352x3520).
+  // Generated from original + approved preview-or-HD as references.
+  ultraPath: text("ultra_path"),
+  // Tier currently being generated while status='finalizing'. Used by the
+  // boot/sweep recovery to refund the correct amount (HD=2, Ultra=4).
+  // NULL when not in 'finalizing'.
+  processingTier: text("processing_tier"),
   status: text("status").notNull().default("uploaded"),
   errorMessage: text("error_message"),
   vision: jsonb("vision"),

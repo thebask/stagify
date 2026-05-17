@@ -17,10 +17,12 @@ import {
   refundAndResetPhoto,
 } from "../lib/credits";
 import {
-  FINAL_CREDIT_COST,
+  HD_CREDIT_COST,
+  ULTRA_CREDIT_COST,
   isPhotoCancelled,
   processPhotoPreview,
-  processPhotoFinal,
+  processPhotoHd,
+  processPhotoUltra,
   runWithConcurrency,
 } from "../lib/photoPipeline";
 import { sendJobReadyEmail } from "../lib/email";
@@ -425,8 +427,11 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     return;
   }
   const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  // Require previewPath: processPhotoHd early-returns without it, which would
+  // strand a charged photo until the stuck-job sweep refunds it. Filter here so
+  // charge/claim only happens for photos the worker can actually process.
   const targets = list.filter(
-    (p) => p.approved === 1 && p.prompt && !p.finalPath,
+    (p) => p.approved === 1 && p.prompt && p.previewPath && !p.finalPath,
   );
   if (targets.length === 0) {
     res.status(400).json({ error: "No approved photos to finalize" });
@@ -455,11 +460,12 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     for (const p of targets) {
       await chargeAndClaimPhoto({
         userId,
-        amount: FINAL_CREDIT_COST,
-        reason: `final:${p.id}`,
+        amount: HD_CREDIT_COST,
+        reason: `hd:${p.id}`,
         photoId: p.id,
         nextStatus: "finalizing",
         claimWhereStatuses: ["preview_ready", "error"],
+        extraSet: { processingTier: "hd" },
       });
       chargedFinal.push(p.id);
     }
@@ -467,9 +473,9 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     for (const photoId of chargedFinal) {
       await refundAndResetPhoto({
         userId,
-        amount: FINAL_CREDIT_COST,
-        reason: `refund_final_charge_failed:${photoId}`,
-        idempotencyKey: `refund_final_charge_failed:${photoId}:${finalAttemptToken}`,
+        amount: HD_CREDIT_COST,
+        reason: `refund_hd_charge_failed:${photoId}`,
+        idempotencyKey: `refund_hd_charge_failed:${photoId}:${finalAttemptToken}`,
         photoId,
         fromStatuses: ["finalizing"],
         toStatus: "preview_ready",
@@ -492,7 +498,7 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
     try {
       // Parallel pool, same cap as previews.
       await runWithConcurrency(targets, 3, (p) =>
-        processPhotoFinal(p.id, userId),
+        processPhotoHd(p.id, userId),
       );
       const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
@@ -506,6 +512,119 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
       }
     } catch (err) {
       req.log.error({ err }, "Final batch failed");
+      await finalizeJobStatusAfterError(id).catch(() => undefined);
+    }
+  })();
+  const refreshed = await loadJobWithPhotos(id, userId);
+  res.json(refreshed);
+});
+
+// Batch: generate Ultra renders for every approved photo in the job that
+// doesn't already have one. Costs ULTRA_CREDIT_COST per photo.
+router.post("/jobs/:id/generate-ultras", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const userId = req.userId!;
+  const job = await loadOwnedJob(id, userId);
+  if (!job) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (job.status === "analyzing" || job.status === "finalizing") {
+    res.status(409).json({ error: "Job already processing" });
+    return;
+  }
+  const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  // Ultra requires an approved staging ref (preview at minimum). HD is
+  // preferred but optional.
+  const targets = list.filter(
+    (p) => p.approved === 1 && p.previewPath && !p.ultraPath,
+  );
+  if (targets.length === 0) {
+    res.status(400).json({ error: "No approved photos eligible for Ultra" });
+    return;
+  }
+
+  const previousStatus = job.status;
+  const claimedJob = await db
+    .update(jobs)
+    .set({ status: "finalizing", updatedAt: new Date() })
+    .where(
+      sql`${jobs.id} = ${id} AND ${jobs.userId} = ${userId} AND ${jobs.status} NOT IN ('analyzing','finalizing')`,
+    )
+    .returning({ id: jobs.id });
+  if (claimedJob.length === 0) {
+    res.status(409).json({ error: "Job already processing" });
+    return;
+  }
+
+  const ultraAttemptToken = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  // Remember each photo's prior logical state so a rollback restores it
+  // correctly: HD-backed photos must go back to final_ready, preview-only
+  // photos to preview_ready. Without this, Ultra failure would regress a
+  // user's already-approved HD render to "preview_ready".
+  const chargedUltra: Array<{ id: number; priorStatus: "final_ready" | "preview_ready" }> = [];
+  try {
+    for (const p of targets) {
+      await chargeAndClaimPhoto({
+        userId,
+        amount: ULTRA_CREDIT_COST,
+        reason: `ultra:${p.id}`,
+        photoId: p.id,
+        nextStatus: "finalizing",
+        claimWhereStatuses: ["preview_ready", "final_ready", "error"],
+        extraSet: { processingTier: "ultra" },
+      });
+      chargedUltra.push({
+        id: p.id,
+        priorStatus: p.finalPath ? "final_ready" : "preview_ready",
+      });
+    }
+  } catch (err) {
+    for (const entry of chargedUltra) {
+      await refundAndResetPhoto({
+        userId,
+        amount: ULTRA_CREDIT_COST,
+        reason: `refund_ultra_charge_failed:${entry.id}`,
+        idempotencyKey: `refund_ultra_charge_failed:${entry.id}:${ultraAttemptToken}`,
+        photoId: entry.id,
+        fromStatuses: ["finalizing"],
+        toStatus: entry.priorStatus,
+        errorMessage: "Batch aborted",
+      });
+    }
+    await db
+      .update(jobs)
+      .set({ status: previousStatus, updatedAt: new Date() })
+      .where(eq(jobs.id, id));
+    if (err instanceof InsufficientCreditsError) {
+      res.status(402).json({ error: "Insufficient credits" });
+      return;
+    }
+    throw err;
+  }
+  const userEmail = req.userEmail;
+  const baseUrl = getBaseUrl(req);
+  void (async () => {
+    try {
+      await runWithConcurrency(targets, 3, (p) =>
+        processPhotoUltra(p.id, userId),
+      );
+      const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
+      const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
+      const next = finalsCount > 0 ? "finals_ready" : "error";
+      await db
+        .update(jobs)
+        .set({ status: next, updatedAt: new Date() })
+        .where(eq(jobs.id, id));
+      if (next === "finals_ready") {
+        await maybeNotifyJobReady(id, "finals_ready", userEmail, baseUrl);
+      }
+    } catch (err) {
+      req.log.error({ err }, "Ultra batch failed");
       await finalizeJobStatusAfterError(id).catch(() => undefined);
     }
   })();
@@ -749,11 +868,12 @@ router.post(
     try {
       await chargeAndClaimPhoto({
         userId,
-        amount: FINAL_CREDIT_COST,
-        reason: `final:${id}`,
+        amount: HD_CREDIT_COST,
+        reason: `hd:${id}`,
         photoId: id,
         nextStatus: "finalizing",
         claimWhereStatuses: ["preview_ready", "error"],
+        extraSet: { processingTier: "hd" },
         extraWhereSql: sql`${photos.finalPath} IS NULL`,
       });
     } catch (err) {
@@ -773,9 +893,101 @@ router.post(
     // The job status is normalized at the end of the pipeline if needed.
     void (async () => {
       try {
-        await processPhotoFinal(id, userId);
+        await processPhotoHd(id, userId);
       } catch (err) {
-        req.log.error({ err }, "Per-photo final failed");
+        req.log.error({ err }, "Per-photo HD failed");
+      } finally {
+        const refreshed = await db
+          .select()
+          .from(photos)
+          .where(eq(photos.jobId, p.jobId));
+        const stillProcessing = refreshed.some(
+          (ph) => ph.status === "finalizing" || ph.status === "analyzing",
+        );
+        if (!stillProcessing) {
+          const finalsCount = refreshed.filter(
+            (ph) => ph.status === "final_ready",
+          ).length;
+          await db
+            .update(jobs)
+            .set({
+              status: finalsCount > 0 ? "finals_ready" : "previews_ready",
+              updatedAt: new Date(),
+            })
+            .where(eq(jobs.id, p.jobId));
+        }
+      }
+    })();
+    const [updated] = await db
+      .select()
+      .from(photos)
+      .where(eq(photos.id, id))
+      .limit(1);
+    res.json(updated);
+  },
+);
+
+router.post(
+  "/photos/:id/generate-ultra",
+  async (req: Request, res: Response) => {
+    const id = parseId(req.params.id);
+    if (id === null) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const owned = await loadOwnedPhoto(id, req.userId!);
+    if (!owned) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const { photo: p, job: parentJob } = owned;
+    if (p.status === "analyzing" || p.status === "finalizing") {
+      res.status(409).json({ error: "Photo is already being generated" });
+      return;
+    }
+    if (parentJob.status === "analyzing" || parentJob.status === "finalizing") {
+      res.status(409).json({ error: "Job is currently processing" });
+      return;
+    }
+    if (p.approved !== 1 || !p.previewPath) {
+      res
+        .status(400)
+        .json({ error: "Photo must be approved before generating Ultra" });
+      return;
+    }
+    if (p.ultraPath) {
+      res.status(400).json({ error: "Ultra already generated" });
+      return;
+    }
+
+    const userId = req.userId!;
+    try {
+      await chargeAndClaimPhoto({
+        userId,
+        amount: ULTRA_CREDIT_COST,
+        reason: `ultra:${id}`,
+        photoId: id,
+        nextStatus: "finalizing",
+        claimWhereStatuses: ["preview_ready", "final_ready", "error"],
+        extraSet: { processingTier: "ultra" },
+        extraWhereSql: sql`${photos.ultraPath} IS NULL`,
+      });
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        res.status(402).json({ error: "Insufficient credits" });
+        return;
+      }
+      if (err instanceof PhotoClaimRaceError) {
+        res.status(409).json({ error: "Photo is already being generated" });
+        return;
+      }
+      throw err;
+    }
+    void (async () => {
+      try {
+        await processPhotoUltra(id, userId);
+      } catch (err) {
+        req.log.error({ err }, "Per-photo Ultra failed");
       } finally {
         const refreshed = await db
           .select()

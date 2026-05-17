@@ -1,14 +1,18 @@
 import { eq, sql } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
 import { ObjectStorageService } from "./objectStorage";
-import { runPreviewPipeline, runFinalPipeline } from "./staging";
+import { runPreviewPipeline, runHdPipeline, runUltraPipeline } from "./staging";
 import { refundCredit, refundCredits } from "./credits";
 
-// Pricing: HD final renders cost more than low-res previews. Mirrored in
-// routes/jobs.ts and in index.ts (boot recovery). Search the codebase before
-// changing — UI copy in landing.tsx and buy-credits-modal.tsx must stay in
-// sync.
-export const FINAL_CREDIT_COST = 3;
+// Per-tier pricing. Mirrored in routes/jobs.ts and in index.ts (boot/sweep
+// recovery — which reads photos.processingTier to refund the right amount).
+// UI copy in landing.tsx and buy-credits-modal.tsx must stay in sync.
+export const PREVIEW_CREDIT_COST = 1;
+export const HD_CREDIT_COST = 2;
+export const ULTRA_CREDIT_COST = 4;
+// Back-compat alias — older imports still reference FINAL_*; HD is the new
+// "final" tier (gpt-image-2 high quality at 1536x1024 / 1024x1536).
+export const FINAL_CREDIT_COST = HD_CREDIT_COST;
 
 const storage = new ObjectStorageService();
 
@@ -116,61 +120,138 @@ export async function processPhotoPreview(
   }
 }
 
-export async function processPhotoFinal(
+export async function processPhotoHd(
   photoId: number,
   userId: string,
 ): Promise<void> {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p || !p.previewPath) return;
   if (await isPhotoCancelled(photoId)) {
-    await refundCredits(
-      userId,
-      FINAL_CREDIT_COST,
-      `refund_final_cancelled:${photoId}`,
-    );
+    await refundCredits(userId, HD_CREDIT_COST, `refund_hd_cancelled:${photoId}`);
     return;
   }
   await db
     .update(photos)
-    .set({ status: "finalizing", errorMessage: null, updatedAt: new Date() })
+    .set({
+      status: "finalizing",
+      processingTier: "hd",
+      errorMessage: null,
+      updatedAt: new Date(),
+    })
     .where(eq(photos.id, photoId));
   try {
-    const { finalObjectPath } = await runFinalPipeline(storage, p.previewPath);
+    const { hdObjectPath } = await runHdPipeline(
+      storage,
+      p.originalPath,
+      p.previewPath,
+    );
     if (await isPhotoCancelled(photoId)) {
-      await refundCredits(
-        userId,
-        FINAL_CREDIT_COST,
-        `refund_final_cancelled_post:${photoId}`,
-      );
+      await refundCredits(userId, HD_CREDIT_COST, `refund_hd_cancelled_post:${photoId}`);
       return;
     }
     await db
       .update(photos)
       .set({
-        finalPath: finalObjectPath,
+        finalPath: hdObjectPath,
         status: "final_ready",
+        processingTier: null,
         updatedAt: new Date(),
       })
       .where(eq(photos.id, photoId));
   } catch (err) {
     if (await isJobCancelled(p.jobId, "finalizing")) {
-      await refundCredits(
-        userId,
-        FINAL_CREDIT_COST,
-        `refund_final_cancelled:${photoId}`,
-      );
+      await refundCredits(userId, HD_CREDIT_COST, `refund_hd_cancelled:${photoId}`);
       return;
     }
     const msg = err instanceof Error ? err.message : String(err);
     await db
       .update(photos)
-      .set({ status: "error", errorMessage: msg, updatedAt: new Date() })
+      .set({
+        status: "error",
+        processingTier: null,
+        errorMessage: msg,
+        updatedAt: new Date(),
+      })
       .where(eq(photos.id, photoId));
-    await refundCredits(
-      userId,
-      FINAL_CREDIT_COST,
-      `refund_final_error:${photoId}`,
+    await refundCredits(userId, HD_CREDIT_COST, `refund_hd_error:${photoId}`);
+  }
+}
+
+// Back-compat alias so existing callers continue to work.
+export const processPhotoFinal = processPhotoHd;
+
+export async function processPhotoUltra(
+  photoId: number,
+  userId: string,
+): Promise<void> {
+  const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
+  if (!p) return;
+  // Ultra needs the original + the best staging reference we have (HD if
+  // present, else the approved preview). We never run Ultra without one.
+  const stagingRef = p.finalPath ?? p.previewPath;
+  if (!stagingRef) return;
+  if (await isPhotoCancelled(photoId)) {
+    await refundCredits(userId, ULTRA_CREDIT_COST, `refund_ultra_cancelled:${photoId}`);
+    return;
+  }
+  await db
+    .update(photos)
+    .set({
+      status: "finalizing",
+      processingTier: "ultra",
+      errorMessage: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(photos.id, photoId));
+  try {
+    const { ultraObjectPath } = await runUltraPipeline(
+      storage,
+      p.originalPath,
+      stagingRef,
     );
+    if (await isPhotoCancelled(photoId)) {
+      await refundCredits(
+        userId,
+        ULTRA_CREDIT_COST,
+        `refund_ultra_cancelled_post:${photoId}`,
+      );
+      return;
+    }
+    // Ultra coexists with HD: status returns to whatever it was logically.
+    // If finalPath (HD) is set, photo stays final_ready; if it isn't but the
+    // user generated Ultra straight from preview, we still mark final_ready.
+    await db
+      .update(photos)
+      .set({
+        ultraPath: ultraObjectPath,
+        status: "final_ready",
+        processingTier: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(photos.id, photoId));
+  } catch (err) {
+    if (await isJobCancelled(p.jobId, "finalizing")) {
+      await refundCredits(userId, ULTRA_CREDIT_COST, `refund_ultra_cancelled:${photoId}`);
+      return;
+    }
+    // Ultra is purely ADDITIVE — failing it must NEVER invalidate a valid HD or
+    // preview the user already has. Restore the logical prior state instead of
+    // forcing 'error'. We still refund the Ultra charge and surface the error
+    // message so the UI can show "Ultra render failed" without losing the HD.
+    const priorStatus: "final_ready" | "preview_ready" = p.finalPath
+      ? "final_ready"
+      : "preview_ready";
+    const msg = err instanceof Error ? err.message : String(err);
+    await db
+      .update(photos)
+      .set({
+        status: priorStatus,
+        processingTier: null,
+        errorMessage: msg,
+        updatedAt: new Date(),
+      })
+      .where(eq(photos.id, photoId));
+    await refundCredits(userId, ULTRA_CREDIT_COST, `refund_ultra_error:${photoId}`);
   }
 }
 

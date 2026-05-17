@@ -325,11 +325,11 @@ function Faq() {
     },
     {
       q: "What if I don't like the preview?",
-      a: "You can regenerate the preview as many times as you want (each regeneration costs 1 credit). If you don't approve it, no HD render is generated and you don't pay the HD render cost.",
+      a: "You can regenerate the preview as many times as you want (each regeneration costs 1 credit). If you don't approve it, no HD or Ultra render is generated and you don't pay for those tiers.",
     },
     {
       q: "How are credits charged?",
-      a: "1 credit per low-res preview, 3 credits per HD render. A complete photo (preview + HD render you approve) is 4 credits. If a render fails for technical reasons, the credits are refunded automatically.",
+      a: "1 credit per preview, 2 credits per HD render, 4 credits per Ultra render. You only pay for the tiers you choose, in any combination. If a render fails for technical reasons, the credits are refunded automatically.",
     },
     {
       q: "Do credits expire?",

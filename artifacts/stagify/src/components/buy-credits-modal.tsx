@@ -68,7 +68,7 @@ function BuyCreditsModalInner({ onClose }: { onClose: () => void }) {
           <div>
             <h2 className="font-serif text-2xl">Buy credits</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              1 credit per preview · 3 credits per HD render. 1 complete photo = 4 credits.
+              1 credit per preview · 2 credits per HD render · 4 credits per Ultra render.
             </p>
           </div>
           <button

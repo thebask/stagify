@@ -48,8 +48,13 @@ export interface Photo {
   previewPath?: string | null;
   /** Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview. */
   previousPreviews?: string[];
+  /** HD render path (gpt-image-2 high quality, 1536x1024 or 1024x1536). */
   finalPath?: string | null;
-  /** uploaded | analyzing | preview_ready | finalizing | final_ready | error */
+  /** Ultra render path (gpt-image-2 high quality, 3520x2352 or 2352x3520). */
+  ultraPath?: string | null;
+  /** Tier currently being generated while status='finalizing': 'hd' | 'ultra'. NULL otherwise. */
+  processingTier?: string | null;
+  /** uploaded | analyzing | preview_ready | finalizing | final_ready | error. 'final_ready' covers both HD and Ultra — use finalPath/ultraPath to know which tiers are available. */
   status: string;
   errorMessage?: string | null;
   prompt?: string | null;

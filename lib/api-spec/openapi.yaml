@@ -487,7 +487,7 @@ paths:
     post:
       operationId: generateJobFinals
       tags: [jobs]
-      summary: Generate high-quality finals for approved photos
+      summary: Generate HD renders (2 credits each) for all approved photos
       parameters:
         - name: id
           in: path
@@ -496,7 +496,25 @@ paths:
             type: integer
       responses:
         "200":
-          description: Job updated with finals
+          description: Job updated with HD renders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+  /jobs/{id}/generate-ultras:
+    post:
+      operationId: generateJobUltras
+      tags: [jobs]
+      summary: Generate Ultra renders (4 credits each) for approved photos
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job updated with Ultra renders
           content:
             application/json:
               schema:
@@ -674,7 +692,7 @@ paths:
     post:
       operationId: generatePhotoFinal
       tags: [jobs]
-      summary: Generate the high-quality final render for a single approved photo
+      summary: Generate the HD render (2 credits) for a single approved photo
       parameters:
         - name: id
           in: path
@@ -688,6 +706,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Photo"
+        "402":
+          description: Insufficient credits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Photo is already being generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /photos/{id}/generate-ultra:
+    post:
+      operationId: generatePhotoUltra
+      tags: [jobs]
+      summary: Generate the Ultra render (4 credits) for a single photo with an approved preview or HD
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
+        "402":
+          description: Insufficient credits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Photo is already being generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /photos/{id}/restore-preview:
     post:
       operationId: restorePhotoPreview
@@ -828,9 +888,18 @@ components:
         finalPath:
           type: string
           nullable: true
+          description: HD render path (gpt-image-2 high quality, 1536x1024 or 1024x1536).
+        ultraPath:
+          type: string
+          nullable: true
+          description: Ultra render path (gpt-image-2 high quality, 3520x2352 or 2352x3520).
+        processingTier:
+          type: string
+          nullable: true
+          description: "Tier currently being generated while status='finalizing': 'hd' | 'ultra'. NULL otherwise."
         status:
           type: string
-          description: "uploaded | analyzing | preview_ready | finalizing | final_ready | error"
+          description: "uploaded | analyzing | preview_ready | finalizing | final_ready | error. 'final_ready' covers both HD and Ultra — use finalPath/ultraPath to know which tiers are available."
         errorMessage:
           type: string
           nullable: true

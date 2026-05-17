@@ -4,9 +4,12 @@ import { db, users, creditTransactions } from "@workspace/db";
 import { jobs, photos } from "@workspace/db/schema";
 import { inArray, eq, and, lt, sql } from "drizzle-orm";
 
-// Cost of one HD final render in credits. Mirrors FINAL_CREDIT_COST in
-// routes/jobs.ts; kept here to avoid a circular import on boot.
-const FINAL_CREDIT_COST = 3;
+// Per-tier credit costs. Mirrors photoPipeline.ts; kept here to avoid a
+// circular import on boot. Refund amount is selected from photos.processing_tier
+// captured at flip-to-finalizing time: 'hd' → 2, 'ultra' → 4, otherwise 1.
+const PREVIEW_CREDIT_COST = 1;
+const HD_CREDIT_COST = 2;
+const ULTRA_CREDIT_COST = 4;
 
 // Periodic sweep: any photo that has been in analyzing/finalizing for longer
 // than this is considered stuck and gets refunded + reset to error. Chosen
@@ -54,6 +57,7 @@ async function recoverStuckJobs(mode: "boot" | "sweep") {
       .select({
         photoId: photos.id,
         status: photos.status,
+        processingTier: photos.processingTier,
         updatedAt: photos.updatedAt,
         userId: jobs.userId,
       })
@@ -73,7 +77,15 @@ async function recoverStuckJobs(mode: "boot" | "sweep") {
     const affectedJobIdSet = new Set<number>();
 
     for (const p of stuck) {
-      const amount = p.status === "finalizing" ? FINAL_CREDIT_COST : 1;
+      // Pick the refund amount from the tier we captured when this photo
+      // entered 'finalizing'. Without processingTier we'd refund the wrong
+      // amount for HD vs Ultra; with it, Ultra photos correctly get 4 back
+      // and HD photos get 2 back. Preview-stage photos stay at 1.
+      let amount = PREVIEW_CREDIT_COST;
+      if (p.status === "finalizing") {
+        if (p.processingTier === "ultra") amount = ULTRA_CREDIT_COST;
+        else amount = HD_CREDIT_COST;
+      }
       // Attempt-scoped idempotency: tied to the captured updatedAt so retries
       // of the SAME stuck attempt dedupe, but a future independent attempt
       // on the same photo (different updatedAt) refunds correctly.

@@ -6,6 +6,7 @@ import {
   useGenerateJobPreviews,
   useGeneratePhotoPreview,
   useGeneratePhotoFinal,
+  useGeneratePhotoUltra,
   useApprovePhoto,
   useDeletePhotoPreviewVersion,
   useRegeneratePhotoPreview,
@@ -278,6 +279,7 @@ export function JobDetails() {
   const generatePreviews = useGenerateJobPreviews();
   const generatePhotoPreview = useGeneratePhotoPreview();
   const generatePhotoFinal = useGeneratePhotoFinal();
+  const generatePhotoUltra = useGeneratePhotoUltra();
   const approvePhoto = useApprovePhoto();
   const regeneratePreview = useRegeneratePhotoPreview();
   const restorePreview = useRestorePhotoPreview();
@@ -485,15 +487,13 @@ export function JobDetails() {
   };
 
   const handleGeneratePhotoFinal = (photoId: number) => {
-    // Pre-flight credit check: HD final costs 3 credits. If the user clearly
-    // doesn't have enough, fail fast with a clear message and don't even
-    // optimistically flip the spinner.
+    // Pre-flight credit check: HD render costs 2 credits.
     const balance = creditsQuery.data?.credits ?? 0;
-    if (balance < 3) {
+    if (balance < 2) {
       toast({
         variant: "destructive",
         title: "Not enough credits",
-        description: `HD render costs 3 credits — you have ${balance}. Buy a credit pack to continue.`,
+        description: `HD render costs 2 credits — you have ${balance}. Buy a credit pack to continue.`,
       });
       return;
     }
@@ -515,7 +515,7 @@ export function JobDetails() {
           toast({
             variant: "destructive",
             title: "Not enough credits",
-            description: "HD render costs 3 credits. Buy a credit pack to continue.",
+            description: "HD render costs 2 credits. Buy a credit pack to continue.",
           });
         } else if (status === 409) {
           toast({
@@ -528,6 +528,54 @@ export function JobDetails() {
             variant: "destructive",
             title: "Error",
             description: "Could not start the HD render.",
+          });
+        }
+        throw e;
+      }
+    });
+  };
+
+  const handleGeneratePhotoUltra = (photoId: number) => {
+    // Pre-flight credit check: Ultra render costs 4 credits.
+    const balance = creditsQuery.data?.credits ?? 0;
+    if (balance < 4) {
+      toast({
+        variant: "destructive",
+        title: "Not enough credits",
+        description: `Ultra render costs 4 credits — you have ${balance}. Buy a credit pack to continue.`,
+      });
+      return;
+    }
+    patchPhotoInCache(photoId, { status: "finalizing" });
+    enqueueRender(photoId, "Ultra render", async () => {
+      try {
+        await generatePhotoUltra.mutateAsync({ id: photoId });
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+        queryClient.invalidateQueries({ queryKey: ["/credits/me"] });
+      } catch (e: unknown) {
+        // Roll back to the most appropriate non-processing state we can infer.
+        patchPhotoInCache(photoId, { status: "preview_ready" });
+        const status =
+          (e as { response?: { status?: number }; status?: number } | null)
+            ?.response?.status ??
+          (e as { status?: number } | null)?.status;
+        if (status === 402) {
+          toast({
+            variant: "destructive",
+            title: "Not enough credits",
+            description: "Ultra render costs 4 credits. Buy a credit pack to continue.",
+          });
+        } else if (status === 409) {
+          toast({
+            variant: "destructive",
+            title: "Already in progress",
+            description: "This photo is already being rendered.",
+          });
+        } else {
+          toast({
+            variant: "destructive",
+            title: "Error",
+            description: "Could not start the Ultra render.",
           });
         }
         throw e;
@@ -951,9 +999,19 @@ export function JobDetails() {
           const older = sorted.slice(RECENT_COUNT);
           const renderCard = (photo: typeof job.photos[number], idx: number) => {
           const hasComparison = !!photo.previewPath;
-          const afterPath = photo.finalPath ?? photo.previewPath;
-          const downloadablePath = photo.finalPath ?? (photo.approved === 1 ? photo.previewPath : null);
+          // Highest-quality render takes priority: Ultra > HD > preview.
+          const afterPath = photo.ultraPath ?? photo.finalPath ?? photo.previewPath;
+          const downloadablePath =
+            photo.ultraPath ??
+            photo.finalPath ??
+            (photo.approved === 1 ? photo.previewPath : null);
+          const isUltra = !!photo.ultraPath;
           const isFinal = !!photo.finalPath;
+          const downloadLabel = isUltra
+            ? "Download Ultra"
+            : isFinal
+              ? "Download HD"
+              : "Save preview";
           const photoBusy = photo.status === "analyzing" || photo.status === "finalizing";
           const photoQueued = isPhotoQueued(photo.id);
           const jobBatchProcessing = job.status === "analyzing" || job.status === "finalizing";
@@ -1251,7 +1309,20 @@ export function JobDetails() {
                           data-testid={`btn-generate-final-${photo.id}`}
                         >
                           <Sparkles className="w-4 h-4 mr-2" />
-                          Generate HD final
+                          Generate HD (2cr)
+                        </Button>
+                      )}
+                      {photo.approved === 1 && !photo.ultraPath && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleGeneratePhotoUltra(photo.id)}
+                          disabled={generatePhotoUltra.isPending}
+                          className="border-primary/40 text-primary hover:bg-primary/5"
+                          data-testid={`btn-generate-ultra-${photo.id}`}
+                        >
+                          <Sparkles className="w-4 h-4 mr-2" />
+                          Generate Ultra (4cr)
                         </Button>
                       )}
                     </>
@@ -1267,7 +1338,7 @@ export function JobDetails() {
                     data-testid={`btn-download-${photo.id}`}
                   >
                     <Download className="w-4 h-4 mr-2" />
-                    {isFinal ? "Download HD" : "Save preview"}
+                    {downloadLabel}
                   </Button>
                 )}
               </div>

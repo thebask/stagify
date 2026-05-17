@@ -2012,7 +2012,7 @@ export const useGenerateJobPreviews = <
 };
 
 /**
- * @summary Generate high-quality finals for approved photos
+ * @summary Generate HD renders (2 credits each) for all approved photos
  */
 export const getGenerateJobFinalsUrl = (id: number) => {
   return `/api/jobs/${id}/generate-finals`;
@@ -2073,7 +2073,7 @@ export type GenerateJobFinalsMutationResult = NonNullable<
 export type GenerateJobFinalsMutationError = ErrorType<unknown>;
 
 /**
- * @summary Generate high-quality finals for approved photos
+ * @summary Generate HD renders (2 credits each) for all approved photos
  */
 export const useGenerateJobFinals = <
   TError = ErrorType<unknown>,
@@ -2093,6 +2093,90 @@ export const useGenerateJobFinals = <
   TContext
 > => {
   return useMutation(getGenerateJobFinalsMutationOptions(options));
+};
+
+/**
+ * @summary Generate Ultra renders (4 credits each) for approved photos
+ */
+export const getGenerateJobUltrasUrl = (id: number) => {
+  return `/api/jobs/${id}/generate-ultras`;
+};
+
+export const generateJobUltras = async (
+  id: number,
+  options?: RequestInit,
+): Promise<JobWithPhotos> => {
+  return customFetch<JobWithPhotos>(getGenerateJobUltrasUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getGenerateJobUltrasMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateJobUltras>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generateJobUltras>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["generateJobUltras"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generateJobUltras>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return generateJobUltras(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GenerateJobUltrasMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generateJobUltras>>
+>;
+
+export type GenerateJobUltrasMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Generate Ultra renders (4 credits each) for approved photos
+ */
+export const useGenerateJobUltras = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateJobUltras>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generateJobUltras>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getGenerateJobUltrasMutationOptions(options));
 };
 
 /**
@@ -2609,7 +2693,7 @@ export const useRegeneratePhotoPreview = <
 };
 
 /**
- * @summary Generate the high-quality final render for a single approved photo
+ * @summary Generate the HD render (2 credits) for a single approved photo
  */
 export const getGeneratePhotoFinalUrl = (id: number) => {
   return `/api/photos/${id}/generate-final`;
@@ -2626,7 +2710,7 @@ export const generatePhotoFinal = async (
 };
 
 export const getGeneratePhotoFinalMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorEnvelope>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2667,13 +2751,13 @@ export type GeneratePhotoFinalMutationResult = NonNullable<
   Awaited<ReturnType<typeof generatePhotoFinal>>
 >;
 
-export type GeneratePhotoFinalMutationError = ErrorType<unknown>;
+export type GeneratePhotoFinalMutationError = ErrorType<ErrorEnvelope>;
 
 /**
- * @summary Generate the high-quality final render for a single approved photo
+ * @summary Generate the HD render (2 credits) for a single approved photo
  */
 export const useGeneratePhotoFinal = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorEnvelope>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2690,6 +2774,90 @@ export const useGeneratePhotoFinal = <
   TContext
 > => {
   return useMutation(getGeneratePhotoFinalMutationOptions(options));
+};
+
+/**
+ * @summary Generate the Ultra render (4 credits) for a single photo with an approved preview or HD
+ */
+export const getGeneratePhotoUltraUrl = (id: number) => {
+  return `/api/photos/${id}/generate-ultra`;
+};
+
+export const generatePhotoUltra = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Photo> => {
+  return customFetch<Photo>(getGeneratePhotoUltraUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getGeneratePhotoUltraMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generatePhotoUltra>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generatePhotoUltra>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["generatePhotoUltra"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generatePhotoUltra>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return generatePhotoUltra(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GeneratePhotoUltraMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generatePhotoUltra>>
+>;
+
+export type GeneratePhotoUltraMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Generate the Ultra render (4 credits) for a single photo with an approved preview or HD
+ */
+export const useGeneratePhotoUltra = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generatePhotoUltra>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generatePhotoUltra>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getGeneratePhotoUltraMutationOptions(options));
 };
 
 /**
