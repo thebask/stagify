@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
+import { ClerkProvider, SignIn, SignUp, Show, useClerk, useAuth } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { shadcn } from "@clerk/themes";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -137,6 +138,29 @@ function Protected({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Wire Clerk's session JWT into the API client as a Bearer token. We can't
+// rely on the __session cookie alone: in the Replit dev preview the app runs
+// inside a proxied iframe, and some browsers (or future cookie policy
+// changes) can drop or partition the session cookie for cross-origin
+// embedding, which would surface as a permanent 401 on every /api/* call
+// even though the user appears signed in. An explicit Bearer token does not
+// depend on cookie behavior and is what @clerk/express verifies anyway.
+function ApiAuthBridge() {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (isSignedIn) {
+      setAuthTokenGetter(() => getToken());
+    } else {
+      setAuthTokenGetter(null);
+    }
+    return () => {
+      setAuthTokenGetter(null);
+    };
+  }, [getToken, isLoaded, isSignedIn]);
+  return null;
+}
+
 function ClerkQueryCacheInvalidator() {
   const { addListener } = useClerk();
   const qc = useQueryClient();
@@ -215,6 +239,7 @@ function ClerkProviderWithRoutes() {
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >
       <QueryClientProvider client={queryClient}>
+        <ApiAuthBridge />
         <ClerkQueryCacheInvalidator />
         <TooltipProvider>
           <Router />
