@@ -145,6 +145,8 @@ export const AdminListUsersResponseItem = zod.object({
   email: zod.string().nullish(),
   credits: zod.number(),
   signupBonusGranted: zod.boolean(),
+  isAdmin: zod.boolean().optional(),
+  bannedAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
   jobsCount: zod.number(),
   photosCount: zod.number(),
@@ -204,6 +206,54 @@ export const AdminMergeUsersResponse = zod.object({
   dropId: zod.string(),
   email: zod.string().nullish(),
   credits: zod.number(),
+});
+
+/**
+ * @summary Promote a user to admin (admin only)
+ */
+export const AdminPromoteUserParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminPromoteUserResponse = zod.object({
+  userId: zod.string(),
+  isAdmin: zod.boolean(),
+});
+
+/**
+ * @summary Demote a user from admin (admin only)
+ */
+export const AdminDemoteUserParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminDemoteUserResponse = zod.object({
+  userId: zod.string(),
+  isAdmin: zod.boolean(),
+});
+
+/**
+ * @summary Ban a user (admin only)
+ */
+export const AdminBanUserParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminBanUserResponse = zod.object({
+  userId: zod.string(),
+  bannedAt: zod.coerce.date().nullish(),
+});
+
+/**
+ * @summary Unban a user (admin only)
+ */
+export const AdminUnbanUserParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminUnbanUserResponse = zod.object({
+  userId: zod.string(),
+  bannedAt: zod.coerce.date().nullish(),
 });
 
 /**

@@ -291,6 +291,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminMergeUsersResult"
+  /admin/users/{id}/promote:
+    post:
+      operationId: adminPromoteUser
+      tags: [admin]
+      summary: Promote a user to admin (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: User promoted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRoleResult"
+  /admin/users/{id}/demote:
+    post:
+      operationId: adminDemoteUser
+      tags: [admin]
+      summary: Demote a user from admin (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: User demoted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRoleResult"
+  /admin/users/{id}/ban:
+    post:
+      operationId: adminBanUser
+      tags: [admin]
+      summary: Ban a user (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: User banned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBanResult"
+  /admin/users/{id}/unban:
+    post:
+      operationId: adminUnbanUser
+      tags: [admin]
+      summary: Unban a user (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: User unbanned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBanResult"
   /admin/impersonate/{id}:
     post:
       operationId: adminStartImpersonation
@@ -1202,6 +1270,8 @@ components:
         email: { type: string, nullable: true }
         credits: { type: integer }
         signupBonusGranted: { type: boolean }
+        isAdmin: { type: boolean }
+        bannedAt: { type: string, format: date-time, nullable: true }
         createdAt: { type: string, format: date-time }
         jobsCount: { type: integer }
         photosCount: { type: integer }
@@ -1231,6 +1301,18 @@ components:
         note:
           type: string
           maxLength: 80
+    AdminRoleResult:
+      type: object
+      required: [userId, isAdmin]
+      properties:
+        userId: { type: string }
+        isAdmin: { type: boolean }
+    AdminBanResult:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string }
+        bannedAt: { type: string, format: date-time, nullable: true }
     AdminGrantCreditsResult:
       type: object
       required: [userId, credits, granted]

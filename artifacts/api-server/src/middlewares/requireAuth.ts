@@ -13,6 +13,7 @@ declare global {
     interface Request {
       userId?: string;
       userEmail?: string | null;
+      isAdmin?: boolean;
       // When an admin is impersonating another user, `userId` is the
       // impersonated user's id (so all DB queries operate on their data) and
       // `userEmail` stays the real admin's email (so the admin gate keeps
@@ -139,6 +140,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     // belonged to an older account — see resolveUserRow's docstring. Always
     // use the canonical id from the DB row downstream.
     const effectiveUserId = userRow.id;
+    const callerIsAdmin = userRow.isAdmin === true || isAdminEmail(resolvedEmail);
+
+    // Banned check on the real caller (not the impersonated target). Admins
+    // bypass the ban check so they can never lock themselves out.
+    if (userRow.bannedAt && !callerIsAdmin) {
+      res.status(403).json({ error: "Account banned" });
+      return;
+    }
 
     // Admin impersonation: if the real caller is an admin AND a valid signed
     // impersonation cookie is present, override req.userId so downstream
@@ -159,6 +168,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
     req.userId = impersonating ? impersonating.id : effectiveUserId;
     req.userEmail = resolvedEmail;
+    req.isAdmin = callerIsAdmin;
     req.impersonating = impersonating;
     next();
   } catch (err) {

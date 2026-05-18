@@ -198,6 +198,8 @@ export interface AdminUserRow {
   email?: string | null;
   credits: number;
   signupBonusGranted: boolean;
+  isAdmin?: boolean;
+  bannedAt?: string | null;
   createdAt: string;
   jobsCount: number;
   photosCount: number;
@@ -225,6 +227,16 @@ export interface AdminGrantCreditsBody {
   amount: number;
   /** @maxLength 80 */
   note?: string;
+}
+
+export interface AdminRoleResult {
+  userId: string;
+  isAdmin: boolean;
+}
+
+export interface AdminBanResult {
+  userId: string;
+  bannedAt?: string | null;
 }
 
 export interface AdminGrantCreditsResult {

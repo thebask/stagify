@@ -18,12 +18,14 @@ import type {
 
 import type {
   AddPhotoBody,
+  AdminBanResult,
   AdminGrantCreditsBody,
   AdminGrantCreditsResult,
   AdminImpersonateResult,
   AdminMergeUsersResult,
   AdminOverview,
   AdminPaymentRow,
+  AdminRoleResult,
   AdminStopImpersonation200,
   AdminUsageDay,
   AdminUserRow,
@@ -1289,6 +1291,342 @@ export const useAdminMergeUsers = <
   TContext
 > => {
   return useMutation(getAdminMergeUsersMutationOptions(options));
+};
+
+/**
+ * @summary Promote a user to admin (admin only)
+ */
+export const getAdminPromoteUserUrl = (id: string) => {
+  return `/api/admin/users/${id}/promote`;
+};
+
+export const adminPromoteUser = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AdminRoleResult> => {
+  return customFetch<AdminRoleResult>(getAdminPromoteUserUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAdminPromoteUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminPromoteUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminPromoteUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["adminPromoteUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminPromoteUser>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminPromoteUser(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminPromoteUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminPromoteUser>>
+>;
+
+export type AdminPromoteUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Promote a user to admin (admin only)
+ */
+export const useAdminPromoteUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminPromoteUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminPromoteUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getAdminPromoteUserMutationOptions(options));
+};
+
+/**
+ * @summary Demote a user from admin (admin only)
+ */
+export const getAdminDemoteUserUrl = (id: string) => {
+  return `/api/admin/users/${id}/demote`;
+};
+
+export const adminDemoteUser = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AdminRoleResult> => {
+  return customFetch<AdminRoleResult>(getAdminDemoteUserUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAdminDemoteUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminDemoteUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminDemoteUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["adminDemoteUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminDemoteUser>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminDemoteUser(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminDemoteUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminDemoteUser>>
+>;
+
+export type AdminDemoteUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Demote a user from admin (admin only)
+ */
+export const useAdminDemoteUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminDemoteUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminDemoteUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getAdminDemoteUserMutationOptions(options));
+};
+
+/**
+ * @summary Ban a user (admin only)
+ */
+export const getAdminBanUserUrl = (id: string) => {
+  return `/api/admin/users/${id}/ban`;
+};
+
+export const adminBanUser = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AdminBanResult> => {
+  return customFetch<AdminBanResult>(getAdminBanUserUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAdminBanUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminBanUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminBanUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["adminBanUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminBanUser>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminBanUser(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminBanUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminBanUser>>
+>;
+
+export type AdminBanUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Ban a user (admin only)
+ */
+export const useAdminBanUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminBanUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminBanUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getAdminBanUserMutationOptions(options));
+};
+
+/**
+ * @summary Unban a user (admin only)
+ */
+export const getAdminUnbanUserUrl = (id: string) => {
+  return `/api/admin/users/${id}/unban`;
+};
+
+export const adminUnbanUser = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AdminBanResult> => {
+  return customFetch<AdminBanResult>(getAdminUnbanUserUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAdminUnbanUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminUnbanUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminUnbanUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["adminUnbanUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminUnbanUser>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminUnbanUser(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminUnbanUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminUnbanUser>>
+>;
+
+export type AdminUnbanUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Unban a user (admin only)
+ */
+export const useAdminUnbanUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminUnbanUser>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminUnbanUser>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getAdminUnbanUserMutationOptions(options));
 };
 
 /**

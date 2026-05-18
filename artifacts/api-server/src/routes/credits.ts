@@ -24,7 +24,7 @@ router.get("/credits/me", async (req: Request, res: Response) => {
   res.json({
     credits: u?.credits ?? 0,
     signupBonusGranted: u?.signupBonusGranted ?? false,
-    isAdmin: isAdminEmail(req.userEmail),
+    isAdmin: req.isAdmin === true || isAdminEmail(req.userEmail),
     impersonating: req.impersonating ?? null,
   });
 });

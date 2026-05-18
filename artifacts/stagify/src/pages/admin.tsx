@@ -10,6 +10,10 @@ import {
   useAdminGrantCredits,
   useAdminStartImpersonation,
   useAdminMergeUsers,
+  useAdminPromoteUser,
+  useAdminDemoteUser,
+  useAdminBanUser,
+  useAdminUnbanUser,
   getAdminListUsersQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,17 +34,23 @@ import {
   UserCog,
   AlertTriangle,
   X,
+  ShieldCheck,
+  ShieldOff,
+  Ban,
+  RotateCcw,
 } from "lucide-react";
 
 type AdminUser = {
   id: string;
-  email: string | null;
+  email?: string | null;
   credits: number;
   jobsCount: number;
   photosCount: number;
   finalsCount: number;
   revenueCents: number;
   createdAt: string;
+  isAdmin?: boolean;
+  bannedAt?: string | null;
 };
 
 const cents = (c: number) =>
@@ -196,6 +206,10 @@ function UsersTab() {
   const { data, isLoading } = useAdminListUsers();
   const { data: me } = useGetMyCredits();
   const startImp = useAdminStartImpersonation();
+  const promote = useAdminPromoteUser();
+  const demote = useAdminDemoteUser();
+  const ban = useAdminBanUser();
+  const unban = useAdminUnbanUser();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [, navigate] = useLocation();
@@ -203,6 +217,39 @@ function UsersTab() {
   const [sort, setSort] = useState<SortKey>("engagementScore");
   const [grantTarget, setGrantTarget] = useState<{ id: string; email: string | null } | null>(null);
   const [impPending, setImpPending] = useState<string | null>(null);
+  const [rolePending, setRolePending] = useState<string | null>(null);
+
+  const runRoleAction = async (
+    label: string,
+    successMsg: string,
+    fn: () => Promise<unknown>,
+    userId: string,
+  ) => {
+    setRolePending(userId);
+    try {
+      await fn();
+      await qc.invalidateQueries({ queryKey: getAdminListUsersQueryKey() });
+      toast({ title: successMsg });
+    } catch (e: unknown) {
+      const msg =
+        (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "Please try again.";
+      toast({ variant: "destructive", title: `Could not ${label}`, description: msg });
+    } finally {
+      setRolePending(null);
+    }
+  };
+
+  const handlePromote = (u: AdminUser) =>
+    runRoleAction("promote", `Promoted ${u.email ?? u.id} to admin`, () => promote.mutateAsync({ id: u.id }), u.id);
+  const handleDemote = (u: AdminUser) =>
+    runRoleAction("demote", `${u.email ?? u.id} is no longer admin`, () => demote.mutateAsync({ id: u.id }), u.id);
+  const handleBan = (u: AdminUser) => {
+    if (!confirm(`Ban ${u.email ?? u.id}? They will be locked out immediately.`)) return;
+    return runRoleAction("ban", `Banned ${u.email ?? u.id}`, () => ban.mutateAsync({ id: u.id }), u.id);
+  };
+  const handleUnban = (u: AdminUser) =>
+    runRoleAction("unban", `Unbanned ${u.email ?? u.id}`, () => unban.mutateAsync({ id: u.id }), u.id);
 
   const impersonate = async (u: { id: string; email: string | null }) => {
     setImpPending(u.id);
@@ -289,9 +336,21 @@ function UsersTab() {
           </thead>
           <tbody>
             {rows.map((u) => (
-              <tr key={u.id} className="border-t hover:bg-accent/30">
+              <tr key={u.id} className={`border-t hover:bg-accent/30 ${u.bannedAt ? "bg-destructive/5" : ""}`}>
                 <td className="px-4 py-3">
-                  <div className="font-medium truncate max-w-[240px]">{u.email ?? "—"}</div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-medium truncate max-w-[200px]">{u.email ?? "—"}</span>
+                    {u.isAdmin && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary/15 text-primary uppercase tracking-wide">
+                        <ShieldCheck className="w-2.5 h-2.5" /> Admin
+                      </span>
+                    )}
+                    {u.bannedAt && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive uppercase tracking-wide">
+                        <Ban className="w-2.5 h-2.5" /> Banned
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-muted-foreground truncate max-w-[240px]">{u.id}</div>
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">
@@ -330,6 +389,54 @@ function UsersTab() {
                         <UserCog className="w-3 h-3" />
                         {impPending === u.id ? "…" : "View as"}
                       </button>
+                    )}
+                    {u.isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDemote(u)}
+                        disabled={rolePending === u.id || u.id === me?.impersonating?.id}
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border hover:bg-accent disabled:opacity-60"
+                        data-testid={`btn-demote-${u.id}`}
+                        title="Remove admin role"
+                      >
+                        <ShieldOff className="w-3 h-3" /> Demote
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handlePromote(u)}
+                        disabled={rolePending === u.id}
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-primary/40 text-primary hover:bg-primary/10 disabled:opacity-60"
+                        data-testid={`btn-promote-${u.id}`}
+                        title="Make this user an admin"
+                      >
+                        <ShieldCheck className="w-3 h-3" /> Make admin
+                      </button>
+                    )}
+                    {u.bannedAt ? (
+                      <button
+                        type="button"
+                        onClick={() => handleUnban(u)}
+                        disabled={rolePending === u.id}
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border hover:bg-accent disabled:opacity-60"
+                        data-testid={`btn-unban-${u.id}`}
+                        title="Restore access for this user"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Unban
+                      </button>
+                    ) : (
+                      !u.isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleBan(u)}
+                          disabled={rolePending === u.id}
+                          className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-destructive/40 text-destructive hover:bg-destructive/10 disabled:opacity-60"
+                          data-testid={`btn-ban-${u.id}`}
+                          title="Block this user from signing in"
+                        >
+                          <Ban className="w-3 h-3" /> Ban
+                        </button>
+                      )
                     )}
                   </div>
                 </td>

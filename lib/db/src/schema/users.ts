@@ -6,6 +6,8 @@ export const users = pgTable("users", {
   credits: integer("credits").notNull().default(0),
   signupBonusGranted: boolean("signup_bonus_granted").notNull().default(false),
   stripeCustomerId: text("stripe_customer_id"),
+  isAdmin: boolean("is_admin").notNull().default(false),
+  bannedAt: timestamp("banned_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

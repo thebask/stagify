@@ -11,6 +11,8 @@ export interface AdminUserRow {
   email?: string | null;
   credits: number;
   signupBonusGranted: boolean;
+  isAdmin?: boolean;
+  bannedAt?: Date | null;
   createdAt: Date;
   jobsCount: number;
   photosCount: number;

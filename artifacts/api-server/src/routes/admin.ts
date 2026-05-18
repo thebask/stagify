@@ -121,9 +121,11 @@ router.get("/users", async (_req: Request, res: Response) => {
       email: string | null;
       credits: number;
       signup_bonus_granted: boolean;
+      is_admin: boolean;
+      banned_at: string | null;
       created_at: string;
     }>(
-      sql`SELECT id, email, credits, signup_bonus_granted, created_at
+      sql`SELECT id, email, credits, signup_bonus_granted, is_admin, banned_at, created_at
           FROM users ORDER BY created_at DESC LIMIT 500`,
     )
     .then((r) => r.rows);
@@ -190,6 +192,8 @@ router.get("/users", async (_req: Request, res: Response) => {
       email: u.email,
       credits: u.credits,
       signupBonusGranted: u.signup_bonus_granted,
+      isAdmin: u.is_admin === true,
+      bannedAt: u.banned_at ? new Date(u.banned_at).toISOString() : null,
       createdAt: new Date(u.created_at).toISOString(),
       jobsCount: jobs,
       photosCount: photos,
@@ -390,6 +394,97 @@ router.post("/users/:keepId/merge/:dropId", async (req: Request, res: Response) 
     email: updated?.email ?? null,
     credits: updated?.credits ?? 0,
   });
+});
+
+// Promote a user to admin (DB flag). The env ADMIN_EMAILS list still works as
+// an emergency bootstrap so the very first admin can be set without DB access.
+router.post("/users/:id/promote", async (req: Request, res: Response) => {
+  const targetId = req.params["id"] as string | undefined;
+  if (!targetId) {
+    res.status(400).json({ error: "Missing user id" });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  await db
+    .update(users)
+    .set({ isAdmin: true, updatedAt: new Date() })
+    .where(eq(users.id, targetId));
+  req.log?.info({ targetId, by: req.userEmail }, "user promoted to admin");
+  res.json({ userId: targetId, isAdmin: true });
+});
+
+router.post("/users/:id/demote", async (req: Request, res: Response) => {
+  const targetId = req.params["id"] as string | undefined;
+  if (!targetId) {
+    res.status(400).json({ error: "Missing user id" });
+    return;
+  }
+  if (targetId === req.userId) {
+    res.status(400).json({ error: "You cannot demote yourself" });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  await db
+    .update(users)
+    .set({ isAdmin: false, updatedAt: new Date() })
+    .where(eq(users.id, targetId));
+  req.log?.info({ targetId, by: req.userEmail }, "user demoted from admin");
+  res.json({ userId: targetId, isAdmin: false });
+});
+
+router.post("/users/:id/ban", async (req: Request, res: Response) => {
+  const targetId = req.params["id"] as string | undefined;
+  if (!targetId) {
+    res.status(400).json({ error: "Missing user id" });
+    return;
+  }
+  if (targetId === req.userId) {
+    res.status(400).json({ error: "You cannot ban yourself" });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (target.isAdmin) {
+    res.status(400).json({ error: "Demote this admin before banning" });
+    return;
+  }
+  const now = new Date();
+  await db
+    .update(users)
+    .set({ bannedAt: now, updatedAt: now })
+    .where(eq(users.id, targetId));
+  req.log?.warn({ targetId, by: req.userEmail }, "user banned");
+  res.json({ userId: targetId, bannedAt: now.toISOString() });
+});
+
+router.post("/users/:id/unban", async (req: Request, res: Response) => {
+  const targetId = req.params["id"] as string | undefined;
+  if (!targetId) {
+    res.status(400).json({ error: "Missing user id" });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  await db
+    .update(users)
+    .set({ bannedAt: null, updatedAt: new Date() })
+    .where(eq(users.id, targetId));
+  req.log?.info({ targetId, by: req.userEmail }, "user unbanned");
+  res.json({ userId: targetId, bannedAt: null });
 });
 
 // IMPORTANT: declare the literal "/impersonate/stop" route BEFORE the

@@ -16,7 +16,7 @@ export function isAdminEmail(email: string | null | undefined): boolean {
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  if (!isAdminEmail(req.userEmail)) {
+  if (!(req.isAdmin === true) && !isAdminEmail(req.userEmail)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
