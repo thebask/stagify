@@ -211,30 +211,25 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
           {charsLeft}
         </span>
       </label>
-      <textarea
-        id={`photo-notes-${photoId}`}
-        value={value}
-        onChange={(e) => setValue(e.target.value.slice(0, 1000))}
-        onBlur={save}
-        disabled={disabled || updatePhoto.isPending || improveNotes.isPending}
-        rows={2}
-        placeholder="e.g. use a Scandinavian style, leave the bookcase empty, add a green velvet sofa…"
-        className="w-full text-sm rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 resize-none disabled:opacity-60"
-        data-testid={`input-notes-${photoId}`}
-      />
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Sparkles className="w-3 h-3 text-primary/70" />
-          Added on top of the AI prompt. Saved when you click outside the field. Applied on the next generation.
-        </p>
+      <div className="relative">
+        <textarea
+          id={`photo-notes-${photoId}`}
+          value={value}
+          onChange={(e) => setValue(e.target.value.slice(0, 1000))}
+          onBlur={save}
+          disabled={disabled || updatePhoto.isPending || improveNotes.isPending}
+          rows={3}
+          placeholder="e.g. use a Scandinavian style, leave the bookcase empty, add a green velvet sofa…"
+          className="w-full text-sm rounded-md border border-input bg-background px-3 py-2 pr-3 pb-12 placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 resize-none disabled:opacity-60"
+          data-testid={`input-notes-${photoId}`}
+        />
         <Button
           type="button"
           size="sm"
-          variant="outline"
           onMouseDown={(e) => e.preventDefault()}
           onClick={handleImprove}
           disabled={disabled || improveNotes.isPending || updatePhoto.isPending}
-          className="shrink-0 h-7 px-2.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
+          className="absolute bottom-2 right-2 h-8 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
           data-testid={`btn-improve-notes-${photoId}`}
         >
           {improveNotes.isPending ? (
@@ -245,6 +240,10 @@ function PhotoNotesEditor({ photoId, jobId, initialNotes, disabled }: PhotoNotes
           Improve prompt
         </Button>
       </div>
+      <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <Sparkles className="w-3 h-3 text-primary/70" />
+        Added on top of the AI prompt. Saved when you click outside the field. Applied on the next generation.
+      </p>
     </div>
   );
 }
@@ -1350,16 +1349,27 @@ export function JobDetails() {
                         <Check className="w-4 h-4 mr-2" />
                         {photo.approved === 1 ? "Approved" : "Approve"}
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRegenerate(photo.id)}
-                        disabled={regeneratePreview.isPending}
-                        data-testid={`btn-regenerate-${photo.id}`}
-                      >
-                        <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
-                        Regenerate
-                      </Button>
+                      <div className="flex flex-col items-start gap-0.5">
+                        <Button
+                          variant={(photo.userNotes ?? "").trim().length > 0 ? "default" : "ghost"}
+                          size="sm"
+                          onClick={() => handleRegenerate(photo.id)}
+                          disabled={regeneratePreview.isPending}
+                          className={cn(
+                            "transition-all",
+                            (photo.userNotes ?? "").trim().length > 0
+                              ? "bg-green-600 hover:bg-green-700 text-white shadow-sm"
+                              : "",
+                          )}
+                          data-testid={`btn-regenerate-${photo.id}`}
+                        >
+                          <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
+                          Regenerate
+                        </Button>
+                        <span className="text-[10px] text-muted-foreground pl-1">
+                          Don't like it? Regenerate
+                        </span>
+                      </div>
                       {photo.approved === 1 && !photo.finalPath && (
                         <Button
                           size="sm"
