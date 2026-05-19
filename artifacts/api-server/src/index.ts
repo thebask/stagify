@@ -85,6 +85,9 @@ async function recoverStuckJobs(mode: "boot" | "sweep") {
       if (p.status === "finalizing") {
         if (p.processingTier === "ultra") amount = ULTRA_CREDIT_COST;
         else amount = HD_CREDIT_COST;
+      } else if (p.processingTier === "preview_free") {
+        // Free regeneration attempt — nothing was charged, so refund nothing.
+        amount = 0;
       }
       // Attempt-scoped idempotency: tied to the captured updatedAt so retries
       // of the SAME stuck attempt dedupe, but a future independent attempt

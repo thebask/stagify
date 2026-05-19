@@ -48,8 +48,17 @@ export async function processPhotoPreview(
 ): Promise<void> {
   const [p] = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
   if (!p) return;
+  // Free-regeneration attempts (the 1st–4th regen after a paid preview) were
+  // claimed with amount=0. On any failure we must NOT refund a credit the
+  // user never spent. The regenerate route flags these with
+  // processingTier="preview_free".
+  const wasFree = p.processingTier === "preview_free";
+  const refundPreview = async (reason: string) => {
+    if (wasFree) return;
+    await refundCredit(userId, reason);
+  };
   if (await isPhotoCancelled(photoId)) {
-    await refundCredit(userId, `refund_preview_cancelled_pre:${photoId}`);
+    await refundPreview(`refund_preview_cancelled_pre:${photoId}`);
     return;
   }
   await db
@@ -92,7 +101,7 @@ export async function processPhotoPreview(
       },
     );
     if (await isPhotoCancelled(photoId)) {
-      await refundCredit(userId, `refund_preview_cancelled_post:${photoId}`);
+      await refundPreview(`refund_preview_cancelled_post:${photoId}`);
       return;
     }
     await db
@@ -108,7 +117,7 @@ export async function processPhotoPreview(
       .where(eq(photos.id, photoId));
   } catch (err) {
     if (await isJobCancelled(p.jobId, "analyzing")) {
-      await refundCredit(userId, `refund_preview_cancelled:${photoId}`);
+      await refundPreview(`refund_preview_cancelled:${photoId}`);
       return;
     }
     const msg = err instanceof Error ? err.message : String(err);
@@ -116,7 +125,7 @@ export async function processPhotoPreview(
       .update(photos)
       .set({ status: "error", errorMessage: msg, updatedAt: new Date() })
       .where(eq(photos.id, photoId));
-    await refundCredit(userId, `refund_preview_error:${photoId}`);
+    await refundPreview(`refund_preview_error:${photoId}`);
   }
 }
 

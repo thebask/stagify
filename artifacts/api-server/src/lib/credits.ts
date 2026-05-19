@@ -140,17 +140,19 @@ export async function chargeAndClaimPhoto(opts: {
     extraSet,
     extraWhereSql,
   } = opts;
-  if (amount <= 0) throw new Error("amount must be > 0");
+  if (amount < 0) throw new Error("amount must be >= 0");
   await db.transaction(async (tx) => {
-    const u = await tx
-      .update(users)
-      .set({ credits: sql`${users.credits} - ${amount}`, updatedAt: new Date() })
-      .where(sql`${users.id} = ${userId} AND ${users.credits} >= ${amount}`)
-      .returning({ credits: users.credits });
-    if (u.length === 0) throw new InsufficientCreditsError();
-    await tx
-      .insert(creditTransactions)
-      .values({ userId, delta: -amount, reason });
+    if (amount > 0) {
+      const u = await tx
+        .update(users)
+        .set({ credits: sql`${users.credits} - ${amount}`, updatedAt: new Date() })
+        .where(sql`${users.id} = ${userId} AND ${users.credits} >= ${amount}`)
+        .returning({ credits: users.credits });
+      if (u.length === 0) throw new InsufficientCreditsError();
+      await tx
+        .insert(creditTransactions)
+        .values({ userId, delta: -amount, reason });
+    }
     const statusListSql = sql.join(
       claimWhereStatuses.map((s) => sql`${s}`),
       sql`, `,

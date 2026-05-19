@@ -353,6 +353,14 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
         photoId: p.id,
         nextStatus: "analyzing",
         claimWhereStatuses: ["uploaded", "error"],
+        // Always set processingTier explicitly so a leftover "preview_free"
+        // from a prior failed free regen can't bleed into this paid attempt
+        // and cause the failure path to skip a legitimate refund.
+        // Bump the attempt counter inside the same tx as the claim.
+        extraSet: {
+          processingTier: "preview",
+          previewAttemptCount: (p.previewAttemptCount ?? 0) + 1,
+        },
       });
       claimed.push(p.id);
     }
@@ -789,15 +797,35 @@ router.post(
     const nextHistory = p.previewPath
       ? [...history, p.previewPath].slice(-10)
       : history;
+    // "5 attempts per credit" rule, based on the monotonic
+    // previewAttemptCount (NOT previousPreviews.length, which is capped at
+    // 10 entries and editable via /photos/:id/delete-preview-version — both
+    // of which would let a user bypass charges).
+    //
+    // After this regen, the photo will be on attempt #N = prevCount + 1.
+    // Charge when (N - 1) % 5 === 0, i.e. prevCount % 5 === 0.
+    // Cadence: initial preview = attempt 1 (charged), regens 2–5 free,
+    // regen 6 charged, regens 7–10 free, etc.
+    const prevAttemptCount = p.previewAttemptCount ?? 0;
+    const shouldCharge = prevAttemptCount % 5 === 0;
+    const amount = shouldCharge ? 1 : 0;
     try {
       await chargeAndClaimPhoto({
         userId,
-        amount: 1,
-        reason: `regenerate:${id}`,
+        amount,
+        reason: shouldCharge ? `regenerate:${id}` : `regenerate_free:${id}`,
         photoId: id,
         nextStatus: "analyzing",
         claimWhereStatuses: ["uploaded", "preview_ready", "final_ready", "error"],
-        extraSet: { previousPreviews: nextHistory },
+        // processingTier flags the attempt so failure/recovery code knows
+        // whether to refund anything: "preview_free" → refund 0,
+        // "preview" → refund 1. Always set explicitly to clear any stale
+        // value from a previous attempt.
+        extraSet: {
+          previousPreviews: nextHistory,
+          processingTier: shouldCharge ? "preview" : "preview_free",
+          previewAttemptCount: prevAttemptCount + 1,
+        },
       });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
@@ -1074,6 +1102,12 @@ router.post(
         photoId: id,
         nextStatus: "analyzing",
         claimWhereStatuses: ["uploaded", "error"],
+        // See batch /generate-previews above for the rationale on
+        // explicitly resetting processingTier and bumping the counter.
+        extraSet: {
+          processingTier: "preview",
+          previewAttemptCount: (p.previewAttemptCount ?? 0) + 1,
+        },
       });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {

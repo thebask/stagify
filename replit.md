@@ -78,8 +78,23 @@ output should look like. Both the AI prompt (`staging.ts:FIXED_PREAMBLE` →
 - Frontend uses only generated hooks from `@workspace/api-client-react`; no
   manual `fetch`.
 - Credits are charged up-front per photo at preview generation; refunded
-  per-photo on failure or cancel. Regeneration costs 1 credit. Final renders
-  are included.
+  per-photo on failure or cancel. Final renders are included.
+- **Regeneration "5 attempts per credit" rule**: the initial preview costs
+  1 credit. Regenerations 1–4 on the same photo are free; the 5th
+  regeneration costs 1 credit again, then the next 4 are free, and so on
+  every 5 attempts. Canonical billing basis is the monotonic
+  `photos.previewAttemptCount` column (NOT `previousPreviews.length`,
+  which is capped at 10 and editable by the user via
+  `/photos/:id/delete-preview-version`). Every preview claim site
+  (`/jobs/:id/generate-previews`, `/photos/:id/generate-preview`,
+  `/photos/:id/regenerate-preview`) bumps the counter and sets
+  `processingTier` explicitly in the same tx as the charge+claim.
+  Regenerate computes `shouldCharge = prevAttemptCount % 5 === 0` and
+  passes `amount: 0` to `chargeAndClaimPhoto` for free attempts. Free
+  attempts are flagged with `processingTier = "preview_free"` so
+  `processPhotoPreview` skips refunds on failure and `recoverStuckJobs`
+  refunds 0 on boot/sweep. Paid claim sites always reset
+  `processingTier = "preview"` to clear any stale free flag.
 - New users get 5 free signup credits, granted lazily on first authenticated
   API call (`signupBonusGranted` flag).
 
