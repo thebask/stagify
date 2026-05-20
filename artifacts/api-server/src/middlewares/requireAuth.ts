@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { getAuth, clerkClient } from "@clerk/express";
-import { eq, sql } from "drizzle-orm";
-import { db, users, creditTransactions } from "@workspace/db";
+import { eq, sql, or } from "drizzle-orm";
+import { db, users, creditTransactions, deletedClerkAccounts } from "@workspace/db";
 import { isAdminEmail } from "./requireAdmin";
 import { readImpersonatedUserId } from "../lib/impersonation";
 
@@ -83,21 +83,38 @@ export async function resolveUserRow(clerkUserId: string, email: string | null) 
     }
   }
 
-  // Genuinely new user — create the row and grant the signup bonus.
+  // Check the deletion tombstone: if this Clerk ID or email has previously
+  // been through a delete cycle, recreate the row but do NOT grant the
+  // signup bonus. This closes the delete-and-recreate free-credit loop.
+  const tombstoneConditions = [eq(deletedClerkAccounts.clerkUserId, clerkUserId)];
+  if (normalizedEmail) {
+    tombstoneConditions.push(
+      sql`LOWER(${deletedClerkAccounts.email}) = ${normalizedEmail}` as ReturnType<typeof eq>,
+    );
+  }
+  const [tombstone] = await db
+    .select()
+    .from(deletedClerkAccounts)
+    .where(or(...tombstoneConditions))
+    .limit(1);
+
+  const grantBonus = !tombstone;
   const [created] = await db
     .insert(users)
     .values({
       id: clerkUserId,
       email,
-      credits: SIGNUP_BONUS_CREDITS,
-      signupBonusGranted: true,
+      credits: grantBonus ? SIGNUP_BONUS_CREDITS : 0,
+      signupBonusGranted: grantBonus,
     })
     .returning();
-  await db.insert(creditTransactions).values({
-    userId: clerkUserId,
-    delta: SIGNUP_BONUS_CREDITS,
-    reason: "signup_bonus",
-  });
+  if (grantBonus) {
+    await db.insert(creditTransactions).values({
+      userId: clerkUserId,
+      delta: SIGNUP_BONUS_CREDITS,
+      reason: "signup_bonus",
+    });
+  }
   return created;
 }
 

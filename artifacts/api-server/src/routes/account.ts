@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, inArray } from "drizzle-orm";
-import { db, users, creditTransactions, jobs, photos } from "@workspace/db";
+import { db, users, creditTransactions, jobs, photos, deletedClerkAccounts } from "@workspace/db";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const router: IRouter = Router();
@@ -79,7 +79,18 @@ router.delete("/account", async (req: Request, res: Response) => {
   // tries to insert credit_transactions or update users afterwards will
   // fail on FK / no-rows and is swallowed by the per-photo error handler,
   // so personal data cannot reappear after this returns.
+  //
+  // We also write a deletion tombstone (deleted_clerk_accounts) before
+  // removing the user row. This prevents the signup bonus from being
+  // re-granted if the same Clerk identity (same user ID or same email)
+  // makes an authenticated request after deletion and triggers the lazy
+  // user-row creation path in resolveUserRow().
+  const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   await db.transaction(async (tx) => {
+    await tx
+      .insert(deletedClerkAccounts)
+      .values({ clerkUserId: userId, email: userRow?.email ?? null })
+      .onConflictDoNothing();
     await tx.delete(users).where(eq(users.id, userId));
   });
 

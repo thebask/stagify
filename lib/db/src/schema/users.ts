@@ -45,5 +45,15 @@ export const creditTransactions = pgTable(
   }),
 );
 
+// Tombstone table: persists Clerk user IDs (and email snapshots) for accounts
+// that have been deleted. Checked by resolveUserRow before granting the signup
+// bonus so that delete-and-recreate cycles cannot obtain unlimited free credits.
+export const deletedClerkAccounts = pgTable("deleted_clerk_accounts", {
+  clerkUserId: text("clerk_user_id").primaryKey(),
+  email: text("email"),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type CreditTransaction = typeof creditTransactions.$inferSelect;
+export type DeletedClerkAccount = typeof deletedClerkAccounts.$inferSelect;
