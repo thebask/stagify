@@ -210,6 +210,30 @@ export class ObjectStorageService {
     return normalizedPath;
   }
 
+  /**
+   * Read the first `maxBytes` bytes from a private object entity.
+   * Used for magic-byte / file-format verification without downloading the
+   * entire file. Returns an empty Buffer when the stream ends before maxBytes.
+   */
+  async readObjectMagicBytes(objectPath: string, maxBytes: number): Promise<Buffer> {
+    const file = await this.getObjectEntityFile(objectPath);
+    return new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      let collected = 0;
+      const stream = file.createReadStream({ start: 0, end: maxBytes - 1 });
+      stream.on("data", (chunk: Buffer) => {
+        chunks.push(chunk);
+        collected += chunk.length;
+        if (collected >= maxBytes) {
+          stream.destroy();
+        }
+      });
+      stream.on("end", () => resolve(Buffer.concat(chunks)));
+      stream.on("close", () => resolve(Buffer.concat(chunks)));
+      stream.on("error", reject);
+    });
+  }
+
   async canAccessObjectEntity({
     userId,
     objectFile,

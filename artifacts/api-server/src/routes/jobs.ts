@@ -7,6 +7,8 @@ import {
   downloadObjectToTemp,
   fileToDataUrl,
   improveUserNotes,
+  FileTooLargeError,
+  ImageDimensionsError,
 } from "../lib/staging";
 import {
   refundCredit,
@@ -209,6 +211,50 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     res.status(403).json({ error: "Object not owned by caller" });
     return;
   }
+
+  // Server-side re-validation of the stored object. Because the signed upload
+  // URL is not bound to a declared size or MIME type, an attacker could upload
+  // an oversized blob or a non-image file after obtaining the URL and then
+  // attach it here. We check both GCS metadata AND magic bytes before inserting
+  // the photo row so that such objects never enter the processing pipeline.
+  const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB — same limit as the UI
+  const ALLOWED_UPLOAD_TYPES = new Set([
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "image/tiff",
+  ]);
+  try {
+    const objectFile = await storage.getObjectEntityFile(normalized);
+    const [objectMeta] = await objectFile.getMetadata();
+    const storedSize = Number(objectMeta.size ?? 0);
+    const storedType = ((objectMeta.contentType as string | undefined) ?? "").toLowerCase();
+    if (storedSize > MAX_UPLOAD_BYTES) {
+      res.status(400).json({ error: "Uploaded file exceeds the 25 MB limit" });
+      return;
+    }
+    if (!ALLOWED_UPLOAD_TYPES.has(storedType)) {
+      res.status(400).json({ error: "Uploaded file is not a supported image type" });
+      return;
+    }
+    // Magic-byte verification: read the first 16 bytes from the actual stored
+    // object and confirm the binary signature matches a known image format.
+    // This catches files whose MIME metadata was spoofed (e.g. a PDF or
+    // executable uploaded with contentType "image/jpeg") before they can
+    // reach Sharp, the AI image-edit pipeline, or disk storage at scale.
+    const header = await storage.readObjectMagicBytes(normalized, 16);
+    if (!isKnownImageMagicBytes(header)) {
+      res.status(400).json({ error: "Uploaded file does not appear to be a valid image" });
+      return;
+    }
+  } catch {
+    res.status(400).json({ error: "Could not verify uploaded object" });
+    return;
+  }
+
   const userNotes =
     typeof parsed.data.userNotes === "string"
       ? parsed.data.userNotes.trim().slice(0, 1000) || null
@@ -230,6 +276,49 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
     .where(eq(jobs.id, id));
   res.status(201).json(created);
 });
+
+/**
+ * Check the first bytes of a stored object against known image magic bytes.
+ * Supported: JPEG, PNG, WebP, HEIC/HEIF, TIFF (LE and BE).
+ * We do NOT rely on the GCS contentType header here — this is an independent
+ * verification of the binary content so that spoofed MIME metadata cannot slip
+ * a non-image file into the processing pipeline.
+ */
+function isKnownImageMagicBytes(buf: Buffer): boolean {
+  if (buf.length < 4) return false;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf.length >= 8 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) return true;
+  // WebP: "RIFF" at 0–3 and "WEBP" at 8–11
+  if (
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf.length >= 12 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+  ) return true;
+  // HEIC / HEIF: "ftyp" at bytes 4–7 (ISO base media file) + brand allowlist
+  // at bytes 8–11. The "ftyp" box is present in many ISO-BMFF containers
+  // (MP4, MOV, etc.) so we further require the major brand to be one of the
+  // known HEIC/HEIF variants. Without this, MP4/MOV files with spoofed
+  // image/heic MIME metadata would pass the check.
+  if (
+    buf.length >= 12 &&
+    buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70
+  ) {
+    const brand = buf.slice(8, 12).toString("ascii");
+    if (["heic", "heix", "hevc", "hevx", "heif", "mif1", "msf1", "miaf"].includes(brand)) {
+      return true;
+    }
+  }
+  // TIFF LE: II 2A 00 | TIFF BE: MM 00 2A
+  if (buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a && buf[3] === 0x00) return true;
+  if (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a) return true;
+  return false;
+}
 
 function parseId(raw: string | string[] | undefined): number | null {
   const s = Array.isArray(raw) ? raw[0] : raw;
@@ -731,19 +820,21 @@ router.post("/photos/:id/improve-notes", async (req: Request, res: Response) => 
   const { photo } = owned;
   const draft = typeof req.body?.draft === "string" ? req.body.draft : (photo.userNotes ?? "");
   const storage = new ObjectStorageService();
-  const { filePath, cleanup, contentType } = await downloadObjectToTemp(
-    storage,
-    photo.originalPath,
-  );
+  let downloaded: Awaited<ReturnType<typeof downloadObjectToTemp>> | null = null;
   try {
-    const dataUrl = await fileToDataUrl(filePath, contentType);
+    downloaded = await downloadObjectToTemp(storage, photo.originalPath);
+    const dataUrl = await fileToDataUrl(downloaded.filePath, downloaded.contentType);
     const improved = await improveUserNotes(dataUrl, draft);
     res.json({ improved });
   } catch (err) {
+    if (err instanceof FileTooLargeError || err instanceof ImageDimensionsError) {
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
     req.log.error({ err, photoId: id }, "improve-notes failed");
     res.status(500).json({ error: "Could not improve the note" });
   } finally {
-    cleanup();
+    downloaded?.cleanup();
   }
 });
 

@@ -302,6 +302,36 @@ function extFromContentType(ct: string | undefined): string {
   }
 }
 
+// Maximum bytes we will stream from object storage to /tmp in a single
+// download. 30 MB is intentionally a little above the 25 MB upload cap to
+// tolerate minor metadata overhead while still preventing a crafted oversized
+// object from exhausting /tmp or spiking RSS via base64 encoding.
+const MAX_DOWNLOAD_BYTES = 30 * 1024 * 1024;
+
+// Pixel dimension limits applied to the decoded source image before any
+// Sharp transform or AI call. These caps prevent decompression-bomb images
+// (e.g. a 1 KB PNG that decompresses to a 500 MP canvas) from spiking RSS.
+// Real-estate photos at 25 MB are comfortably under 50 MP; 4× headroom
+// prevents false positives for stitched panoramas or burst HDR stacks.
+const MAX_PIXELS_PER_SIDE = 20_000; // absolute px per axis
+const MAX_TOTAL_PIXELS = 200_000_000; // 200 MP total decoded
+
+export class FileTooLargeError extends Error {
+  constructor(limitBytes: number) {
+    super(`Downloaded file exceeds the ${Math.round(limitBytes / 1024 / 1024)} MB processing limit`);
+    this.name = "FileTooLargeError";
+    Object.setPrototypeOf(this, FileTooLargeError.prototype);
+  }
+}
+
+export class ImageDimensionsError extends Error {
+  constructor(detail: string) {
+    super(`Image exceeds safe processing dimensions: ${detail}`);
+    this.name = "ImageDimensionsError";
+    Object.setPrototypeOf(this, ImageDimensionsError.prototype);
+  }
+}
+
 export async function downloadObjectToTemp(
   storage: ObjectStorageService,
   objectPath: string,
@@ -310,17 +340,58 @@ export async function downloadObjectToTemp(
   const [metadata] = await file.getMetadata();
   const contentType =
     (metadata.contentType as string | undefined) ?? "image/png";
+
+  // Reject before streaming if GCS already knows the size.
+  const declaredSize = Number(metadata.size ?? 0);
+  if (declaredSize > MAX_DOWNLOAD_BYTES) {
+    throw new FileTooLargeError(MAX_DOWNLOAD_BYTES);
+  }
+
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "stagify-"));
   const ext = extFromContentType(contentType);
   const filePath = path.join(tmpDir, `src${ext}`);
   await new Promise<void>((resolve, reject) => {
     const stream = file.createReadStream();
     const out = fs.createWriteStream(filePath);
+    let bytesReceived = 0;
+    stream.on("data", (chunk: Buffer) => {
+      bytesReceived += chunk.length;
+      if (bytesReceived > MAX_DOWNLOAD_BYTES) {
+        stream.destroy();
+        out.destroy();
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+        reject(new FileTooLargeError(MAX_DOWNLOAD_BYTES));
+      }
+    });
     stream.pipe(out);
     stream.on("error", reject);
     out.on("finish", () => resolve());
     out.on("error", reject);
   });
+
+  // Probe decoded image dimensions with a lightweight Sharp metadata call.
+  // This happens after download but before any expensive transform or AI call,
+  // so a decompression-bomb image (small on disk, huge when decoded) is caught
+  // before it can spike RSS. Sharp does NOT decode all pixels for .metadata().
+  try {
+    const imgMeta = await sharp(filePath).metadata();
+    const w = imgMeta.width ?? 0;
+    const h = imgMeta.height ?? 0;
+    if (w > MAX_PIXELS_PER_SIDE || h > MAX_PIXELS_PER_SIDE) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      throw new ImageDimensionsError(`${w}×${h} px exceeds the ${MAX_PIXELS_PER_SIDE} px per-side limit`);
+    }
+    if (w * h > MAX_TOTAL_PIXELS) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      throw new ImageDimensionsError(`${w * h} total pixels exceeds the ${MAX_TOTAL_PIXELS} px limit`);
+    }
+  } catch (err) {
+    if (err instanceof ImageDimensionsError) throw err;
+    // If Sharp cannot parse the header at all it is not a valid image.
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    throw new ImageDimensionsError("could not decode image header");
+  }
+
   return {
     filePath,
     contentType,

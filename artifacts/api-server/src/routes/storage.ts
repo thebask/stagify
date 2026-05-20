@@ -34,8 +34,31 @@ router.post("/storage/uploads/request-url", requireAuth, async (req: Request, re
     return;
   }
 
+  // Server-side guards on the declared metadata. These mirror the client-side
+  // checks in new-job.tsx; enforcing them here means an attacker bypassing the
+  // UI cannot obtain a signed upload URL for an oversized or non-image file.
+  const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
+  const ALLOWED_UPLOAD_TYPES = new Set([
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "image/tiff",
+  ]);
+
   try {
     const { name, size, contentType } = parsed.data;
+
+    if (size > MAX_UPLOAD_BYTES) {
+      res.status(400).json({ error: "File too large (max 25 MB)" });
+      return;
+    }
+    if (!ALLOWED_UPLOAD_TYPES.has(contentType.toLowerCase())) {
+      res.status(400).json({ error: "Unsupported file type; only image uploads are accepted" });
+      return;
+    }
 
     const uploadURL = await objectStorageService.getObjectEntityUploadURL(userId);
     const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);

@@ -37,6 +37,34 @@ export async function generationRateLimit(req: Request, res: Response, next: Nex
   }
 }
 
+// Per-user in-memory rate limiter for lightweight AI endpoints that are free
+// to call but still trigger an upstream LLM request (e.g. improve-notes).
+// Each user is allowed `maxPerWindow` calls within a rolling `windowMs` window.
+const userBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function userActionRateLimit(maxPerWindow: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const now = Date.now();
+    const bucket = userBuckets.get(userId);
+    if (!bucket || bucket.resetAt < now) {
+      userBuckets.set(userId, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (bucket.count >= maxPerWindow) {
+      res.status(429).json({ error: "Too many requests, slow down." });
+      return;
+    }
+    bucket.count++;
+    next();
+  };
+}
+
 // Per-IP simple in-memory limiter for unauthenticated traffic.
 const ipBuckets = new Map<string, { count: number; resetAt: number }>();
 export function ipRateLimit(maxPerMinute: number) {
