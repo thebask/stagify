@@ -683,7 +683,6 @@ export function JobDetails() {
     try {
       for (const file of files) {
         const uploaded = await uploadFile(file);
-        if (!uploaded?.objectPath) throw new Error("Upload failed");
         await addPhoto.mutateAsync({
           id: jobId,
           data: { originalPath: uploaded.objectPath, originalName: file.name },
@@ -692,7 +691,9 @@ export function JobDetails() {
       queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
       toast({ title: "Photos added", description: `${files.length} photos uploaded. Click "Generate previews" to process them.` });
     } catch (e) {
-      toast({ variant: "destructive", title: "Error", description: "Upload could not be completed." });
+      const description =
+        e instanceof Error && e.message ? e.message : "Upload could not be completed.";
+      toast({ variant: "destructive", title: "Upload error", description });
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";

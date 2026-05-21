@@ -94,14 +94,17 @@ export function useUpload(options: UseUploadOptions = {}) {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to upload file to storage");
+        if (response.status === 0 || response.status >= 500) {
+          throw new Error("Network error while uploading. Please check your connection.");
+        }
+        throw new Error(`Upload rejected by storage (HTTP ${response.status}).`);
       }
     },
     []
   );
 
   const uploadFile = useCallback(
-    async (file: File): Promise<UploadResponse | null> => {
+    async (file: File): Promise<UploadResponse> => {
       setIsUploading(true);
       setError(null);
       setProgress(0);
@@ -120,7 +123,9 @@ export function useUpload(options: UseUploadOptions = {}) {
         const error = err instanceof Error ? err : new Error("Upload failed");
         setError(error);
         options.onError?.(error);
-        return null;
+        // Rethrow so callers can surface the actual server/network error
+        // to the user instead of seeing a generic "no objectPath" fallback.
+        throw error;
       } finally {
         setIsUploading(false);
       }

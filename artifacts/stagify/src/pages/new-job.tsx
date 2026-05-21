@@ -1,7 +1,15 @@
 import { useState, useCallback, useRef } from "react";
 import { Layout } from "@/components/layout";
 import { useLocation } from "wouter";
-import { useCreateJob, useAddJobPhoto, getGetJobQueryKey } from "@workspace/api-client-react";
+import {
+  useCreateJob,
+  useAddJobPhoto,
+  useUpdateJob,
+  useDeletePhoto,
+  useDeleteJob,
+  getGetJobQueryKey,
+  getListJobsQueryKey,
+} from "@workspace/api-client-react";
 import { useUpload } from "@workspace/object-storage-web";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -17,6 +25,8 @@ interface UploadingFile {
   progress: number;
   status: 'pending' | 'uploading' | 'success' | 'error';
   objectPath?: string;
+  photoId?: number;
+  errorMessage?: string;
 }
 
 export function NewJob() {
@@ -25,37 +35,132 @@ export function NewJob() {
   const queryClient = useQueryClient();
   const createJob = useCreateJob();
   const addPhoto = useAddJobPhoto();
+  const updateJob = useUpdateJob();
+  const deletePhoto = useDeletePhoto();
+  const deleteJob = useDeleteJob();
   
   const [jobName, setJobName] = useState("");
   const [files, setFiles] = useState<UploadingFile[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [jobId, setJobId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Refs used to dedupe parallel "ensure job" calls when several uploads
+  // race after the first file is added.
+  const jobIdRef = useRef<number | null>(null);
+  const jobNameRef = useRef<string>("");
+  const ensureJobPromiseRef = useRef<Promise<number> | null>(null);
+  // Used to debounce name persistence so we don't fire one PATCH per keystroke.
+  const renameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Tracks files the user removed while their upload was still in flight,
+  // so we can delete the photo from the server once it eventually finishes.
+  const removedIdsRef = useRef<Set<string>>(new Set());
 
   const { uploadFile } = useUpload();
+
+  /**
+   * Lazily create the job on the server the first time a photo upload
+   * succeeds. Subsequent uploads reuse the same jobId. This is the core
+   * of the auto-save behavior: once the job exists in the DB, the user
+   * can leave the page and find it again from "Home".
+   */
+  const ensureJob = useCallback(async (): Promise<number> => {
+    if (jobIdRef.current) return jobIdRef.current;
+    if (ensureJobPromiseRef.current) return ensureJobPromiseRef.current;
+    const name = jobNameRef.current.trim() || "Untitled project";
+    const promise = createJob
+      .mutateAsync({ data: { name } })
+      .then((job) => {
+        jobIdRef.current = job.id;
+        setJobId(job.id);
+        queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+        return job.id;
+      })
+      .finally(() => {
+        ensureJobPromiseRef.current = null;
+      });
+    ensureJobPromiseRef.current = promise;
+    return promise;
+  }, [createJob, queryClient]);
 
   const startUpload = async (id: string, file: File) => {
     try {
       const response = await uploadFile(file);
-      if (response?.objectPath) {
-        setFiles(prev => prev.map(f =>
-          f.id === id
-            ? { ...f, status: 'success', progress: 100, objectPath: response.objectPath }
-            : f,
-        ));
-      } else {
-        throw new Error("Upload returned no objectPath");
+      // Attach the uploaded object to a real DB job right away so the
+      // work isn't lost if the user leaves the page.
+      const currentJobId = await ensureJob();
+      const photo = await addPhoto.mutateAsync({
+        id: currentJobId,
+        data: { originalPath: response.objectPath, originalName: file.name },
+      });
+      // If the user removed this row while the upload was in flight, the
+      // photo now exists on the server but no longer appears in the UI —
+      // delete it immediately to keep client and server in sync.
+      if (removedIdsRef.current.has(id)) {
+        removedIdsRef.current.delete(id);
+        deletePhoto
+          .mutateAsync({ id: photo.id })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(currentJobId) });
+            queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+          })
+          .catch(() => {
+            // Non-fatal: the ghost photo will be cleaned up by recoverStuckJobs
+            // or via the job-details page if the user opens it.
+          });
+        return;
       }
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === id
+            ? {
+                ...f,
+                status: "success",
+                progress: 100,
+                objectPath: response.objectPath,
+                photoId: photo.id,
+                errorMessage: undefined,
+              }
+            : f,
+        ),
+      );
     } catch (err) {
-      setFiles(prev => prev.map(f =>
-        f.id === id ? { ...f, status: 'error', progress: 0 } : f,
-      ));
+      const message =
+        err instanceof Error && err.message
+          ? friendlyUploadError(err.message)
+          : "Unknown upload error";
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === id ? { ...f, status: "error", progress: 0, errorMessage: message } : f,
+        ),
+      );
       toast({
         variant: "destructive",
-        title: "Upload error",
-        description: `Could not upload ${file.name}. Please try again.`,
+        title: `Could not upload ${file.name}`,
+        description: message,
       });
     }
   };
+
+  /**
+   * Map raw server error strings to clearer end-user messages.
+   * Keeps the original wording when it's already useful.
+   */
+  function friendlyUploadError(raw: string): string {
+    const lower = raw.toLowerCase();
+    if (lower.includes("too large") || lower.includes("25 mb")) {
+      return "File is over the 25 MB limit. Compress it or use a smaller photo.";
+    }
+    if (lower.includes("unsupported") || lower.includes("not a supported") || lower.includes("not appear to be a valid image")) {
+      return "This file isn't a recognized image (JPG, PNG, WEBP, HEIC).";
+    }
+    if (lower.includes("network") || lower.includes("failed to fetch")) {
+      return "Network problem. Check your connection and try again.";
+    }
+    if (lower.includes("unauthorized")) {
+      return "Your session expired. Please sign in again.";
+    }
+    return raw;
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -180,7 +285,60 @@ export function NewJob() {
   };
 
   const removeFile = (id: string) => {
-    setFiles(prev => prev.filter(f => f.id !== id));
+    const target = files.find((f) => f.id === id);
+    setFiles((prev) => prev.filter((f) => f.id !== id));
+    // If the upload is still in flight, mark the id so that when it
+    // eventually completes we delete the resulting photo on the server.
+    if (target && target.status === "uploading" && !target.photoId) {
+      removedIdsRef.current.add(id);
+    }
+    // If the photo was already attached to the saved job, also remove it
+    // server-side. Best-effort: a failed delete still removes from the UI
+    // but surfaces a toast so the user knows.
+    if (target?.photoId) {
+      deletePhoto
+        .mutateAsync({ id: target.photoId })
+        .then(() => {
+          if (jobIdRef.current) {
+            queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobIdRef.current) });
+          }
+          queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+        })
+        .catch((err) => {
+          toast({
+            variant: "destructive",
+            title: "Could not delete photo from project",
+            description:
+              err instanceof Error && err.message ? err.message : "Please try again.",
+          });
+        });
+    }
+  };
+
+  /**
+   * Persist the property name change to the server (debounced) once the
+   * project has already been created on the first upload.
+   */
+  const handleNameChange = (value: string) => {
+    setJobName(value);
+    jobNameRef.current = value;
+    if (!jobIdRef.current) return;
+    const id = jobIdRef.current;
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    if (renameTimerRef.current) clearTimeout(renameTimerRef.current);
+    renameTimerRef.current = setTimeout(() => {
+      updateJob
+        .mutateAsync({ id, data: { name: trimmed } })
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(id) });
+          queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+        })
+        .catch(() => {
+          // Silent: user can retry by editing again. We don't want to spam
+          // toasts on every keystroke if the network is flaky.
+        });
+    }, 600);
   };
 
   const handleSubmit = async () => {
@@ -202,9 +360,7 @@ export function NewJob() {
       return;
     }
 
-    const successfulFiles = files.filter(f => f.status === 'success' && f.objectPath);
-    
-    if (successfulFiles.length !== files.length) {
+    if (files.some((f) => f.status === "uploading")) {
       toast({
         title: "Upload in progress",
         description: "Wait for all uploads to finish before continuing.",
@@ -213,37 +369,70 @@ export function NewJob() {
       return;
     }
 
+    const successfulFiles = files.filter((f) => f.status === "success" && f.photoId);
+
+    if (successfulFiles.length === 0) {
+      // No photo ever made it to the server. If a draft job was created
+      // along the way (e.g. an upload reached `addPhoto` then was deleted),
+      // remove it so we don't accumulate empty projects on Home.
+      if (jobIdRef.current) {
+        const draftId = jobIdRef.current;
+        jobIdRef.current = null;
+        setJobId(null);
+        deleteJob
+          .mutateAsync({ id: draftId })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+          })
+          .catch(() => {
+            // Non-fatal — user can delete it manually from Home if needed.
+          });
+      }
+      toast({
+        title: "No photos saved",
+        description: "All uploads failed. Please try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
-      
-      // 1. Create the job
-      const job = await createJob.mutateAsync({ data: { name: jobName } });
-      
-      // 2. Add all uploaded photos to the job
-      await Promise.all(successfulFiles.map(f => 
-        addPhoto.mutateAsync({ 
-          id: job.id, 
-          data: { 
-            originalPath: f.objectPath!, 
-            originalName: f.file.name 
-          } 
-        })
-      ));
 
-      // Pre-fetch/invalidate to ensure smooth transition
-      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(job.id) });
-      
-      toast({
-        title: "Project created",
-        description: "Your photos have been uploaded successfully.",
-      });
-      
-      setLocation(`/app/jobs/${job.id}`);
+      // The job was already created lazily during the first upload and
+      // photos were attached as they completed, so all that's left is
+      // making sure the latest name is saved before navigating.
+      const currentJobId = jobIdRef.current;
+      if (!currentJobId) {
+        // Fallback: shouldn't normally happen because uploads create the
+        // job. If it does (e.g. user only had failed uploads), create now.
+        const created = await createJob.mutateAsync({ data: { name: jobName } });
+        setLocation(`/app/jobs/${created.id}`);
+        return;
+      }
+
+      if (renameTimerRef.current) clearTimeout(renameTimerRef.current);
+      const trimmed = jobName.trim();
+      if (trimmed && trimmed !== "Untitled project") {
+        await updateJob
+          .mutateAsync({ id: currentJobId, data: { name: trimmed } })
+          .catch(() => {
+            // Non-fatal: the project is saved, just with a stale name.
+          });
+      }
+
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(currentJobId) });
+      queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
+
+      setLocation(`/app/jobs/${currentJobId}`);
     } catch (error) {
       console.error(error);
       toast({
         title: "Error",
-        description: "Something went wrong while creating the project.",
+        description:
+          error instanceof Error && error.message
+            ? error.message
+            : "Something went wrong while creating the project.",
         variant: "destructive",
       });
       setIsSubmitting(false);
@@ -262,7 +451,7 @@ export function NewJob() {
               id="jobName" 
               placeholder="e.g. 1242 Maple Ave, Austin TX" 
               value={jobName}
-              onChange={(e) => setJobName(e.target.value)}
+              onChange={(e) => handleNameChange(e.target.value)}
               className="h-14 text-lg px-4 bg-white border-muted-foreground/20 focus-visible:ring-primary/20"
               data-testid="input-job-name"
             />
@@ -337,6 +526,14 @@ export function NewJob() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">{file.file.name}</p>
                       <p className="text-xs text-muted-foreground">{(file.file.size / 1024 / 1024).toFixed(2)} MB</p>
+                      {file.status === 'error' && file.errorMessage && (
+                        <p
+                          className="text-xs text-destructive mt-1 leading-snug"
+                          data-testid={`text-upload-error-${file.id}`}
+                        >
+                          {file.errorMessage}
+                        </p>
+                      )}
                     </div>
                     
                     <div className="flex items-center gap-4">
@@ -350,7 +547,7 @@ export function NewJob() {
                         <span className="text-sm text-green-600 font-medium">Uploaded</span>
                       )}
                       {file.status === 'error' && (
-                        <span className="text-sm text-destructive font-medium">Error</span>
+                        <span className="text-sm text-destructive font-medium whitespace-nowrap">Error</span>
                       )}
                       
                       <Button 
@@ -379,11 +576,11 @@ export function NewJob() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  Creating...
+                  Opening...
                 </>
               ) : (
                 <>
-                  Continue to staging
+                  {jobId ? "Open project" : "Continue to staging"}
                   <ArrowRight className="w-5 h-5 ml-2" />
                 </>
               )}
