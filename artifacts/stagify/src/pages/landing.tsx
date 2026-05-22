@@ -324,12 +324,12 @@ function Faq() {
       a: "There's no limit — upload as many photos as you need per project, and create as many projects as you want.",
     },
     {
-      q: "What if I don't like the preview?",
-      a: "You can regenerate the preview as many times as you want (each regeneration costs 1 credit). If you don't approve it, no HD or Ultra render is generated and you don't pay for those tiers.",
+      q: "What if I don't like the preview? Do I have to pay again?",
+      a: "Honestly? AI doesn't always nail it on the first try — sometimes the sofa ends up where the dog used to sleep. That's why 1 credit actually buys you 5 attempts on the same photo: the first preview, plus 4 free regenerations on us. Only the 5th regeneration costs another credit, and then you get 4 more free again. Take all the time you need to get the room exactly right.",
     },
     {
       q: "How are credits charged?",
-      a: "1 credit per preview, 2 credits per HD render, 4 credits per Ultra render. You only pay for the tiers you choose, in any combination. If a render fails for technical reasons, the credits are refunded automatically.",
+      a: "1 credit per preview (which includes up to 4 free regenerations on the same photo), 2 credits per HD render, 4 credits per Ultra render. You only pay for the tiers you choose, in any combination. If a render fails for technical reasons, the credits are refunded automatically.",
     },
     {
       q: "Do credits expire?",
