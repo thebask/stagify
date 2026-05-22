@@ -123,6 +123,72 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
  * This is what prevents anyone with a guessed UUID from downloading
  * another agent's listing photos.
  */
+/**
+ * GET /storage/sign?path=/objects/<entityId>
+ *
+ * Return a short-lived signed GCS URL so the browser can load the image
+ * natively via <img src>, instead of proxying the bytes through this API
+ * server. Authentication + ownership check are identical to
+ * /storage/objects/*; the only difference is what we return.
+ *
+ * Why this exists: streaming every photo through Node was slow (double
+ * hop GCS→server→browser, no progressive rendering, no browser HTTP cache,
+ * no lazy loading). Now the heavy bytes flow directly from GCS to the
+ * browser; the API server only does the cheap auth + sign call.
+ */
+router.get("/storage/sign", requireAuth, async (req: Request, res: Response) => {
+  const userId = req.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const rawPath = req.query.path;
+  const objectPath = typeof rawPath === "string" ? rawPath : "";
+  if (!objectPath.startsWith("/objects/")) {
+    res.status(400).json({ error: "Invalid object path" });
+    return;
+  }
+  try {
+    const [owned] = await db
+      .select({ photoId: photos.id })
+      .from(photos)
+      .innerJoin(jobs, eq(jobs.id, photos.jobId))
+      .where(
+        and(
+          eq(jobs.userId, userId),
+          or(
+            eq(photos.originalPath, objectPath),
+            eq(photos.previewPath, objectPath),
+            eq(photos.finalPath, objectPath),
+            eq(photos.ultraPath, objectPath),
+            sql`${photos.previousPreviews}::jsonb @> ${JSON.stringify([objectPath])}::jsonb`,
+          ),
+        ),
+      )
+      .limit(1);
+    if (!owned) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    const ttlSec = 3600;
+    const url = await objectStorageService.getObjectEntityDownloadURL(objectPath, ttlSec);
+    // Tell intermediaries this response is per-user; the signed URL inside
+    // is short-lived but still sensitive.
+    res.setHeader("Cache-Control", "private, max-age=0, must-revalidate");
+    res.json({
+      url,
+      expiresAt: new Date(Date.now() + ttlSec * 1000).toISOString(),
+    });
+  } catch (error) {
+    if (error instanceof ObjectNotFoundError) {
+      res.status(404).json({ error: "Object not found" });
+      return;
+    }
+    req.log.error({ err: error }, "Error signing object URL");
+    res.status(500).json({ error: "Failed to sign object URL" });
+  }
+});
+
 router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Response) => {
   // Use req.userId (not getAuth(req).userId) so that admin impersonation is
   // respected: when an admin is viewing-as another user, ownership is checked

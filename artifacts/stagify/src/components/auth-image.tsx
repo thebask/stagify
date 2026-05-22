@@ -7,52 +7,69 @@ import { customFetch } from "@workspace/api-client-react";
 
 /**
  * Stored object paths in our DB look like `/objects/uploads/<uuid>`. The
- * matching API URL is `${BASE_URL}api/storage/objects/<uuid>`. This helper
- * builds that URL from a DB path.
+ * matching API URLs are:
+ *  - `${BASE_URL}api/storage/sign?path=...` → returns `{ url, expiresAt }`
+ *    where `url` is a short-lived signed GCS URL the <img> tag can load
+ *    directly (used by `AuthImage` for fast native rendering).
+ *  - `${BASE_URL}api/storage/objects/<uuid>` → streams the bytes through
+ *    our API server (used by `downloadStorageObject` to trigger a
+ *    browser download with our chosen filename via Bearer auth).
  */
-function buildStorageUrl(path: string): string {
+function buildSignUrl(path: string): string {
+  return `${import.meta.env.BASE_URL}api/storage/sign?path=${encodeURIComponent(path)}`;
+}
+
+function buildStorageStreamUrl(path: string): string {
   return `${import.meta.env.BASE_URL}api/storage${path}`;
 }
 
-/**
- * LRU cache of object-path → blob URL. Bytes at a given path are immutable
- * in our storage layer (content-addressed UUIDs) so caching by path is
- * safe. Each blob URL pins its underlying Blob in memory, so we cap the
- * cache and revoke evicted URLs to keep memory bounded across long
- * sessions with many high-res photos.
- */
-const MAX_CACHE_ENTRIES = 120;
-const blobUrlCache = new Map<string, string>();
-const inflight = new Map<string, Promise<string>>();
+type SignedEntry = { url: string; expiresAtMs: number };
 
-function touchCacheEntry(path: string, url: string): void {
+/**
+ * LRU cache of object-path → signed GCS URL. The signed URL is valid for
+ * ~1h; we treat it as expired ~5 minutes early so a slow render doesn't
+ * land just after it lapses. Bytes at a given path are immutable
+ * (content-addressed UUIDs) so caching by path is safe.
+ */
+const MAX_CACHE_ENTRIES = 200;
+const EARLY_EXPIRY_MS = 5 * 60 * 1000;
+const signedUrlCache = new Map<string, SignedEntry>();
+const inflight = new Map<string, Promise<SignedEntry>>();
+
+function isFresh(entry: SignedEntry | undefined): entry is SignedEntry {
+  return !!entry && entry.expiresAtMs - EARLY_EXPIRY_MS > Date.now();
+}
+
+function touchCacheEntry(path: string, entry: SignedEntry): void {
   // Map preserves insertion order — re-inserting moves the key to the end
   // (most recently used). Then trim from the front (least recently used).
-  blobUrlCache.delete(path);
-  blobUrlCache.set(path, url);
-  while (blobUrlCache.size > MAX_CACHE_ENTRIES) {
-    const oldestKey = blobUrlCache.keys().next().value as string | undefined;
+  signedUrlCache.delete(path);
+  signedUrlCache.set(path, entry);
+  while (signedUrlCache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = signedUrlCache.keys().next().value as string | undefined;
     if (!oldestKey) break;
-    const oldestUrl = blobUrlCache.get(oldestKey);
-    blobUrlCache.delete(oldestKey);
-    if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+    signedUrlCache.delete(oldestKey);
   }
 }
 
-async function fetchAsObjectUrl(path: string): Promise<string> {
-  const cached = blobUrlCache.get(path);
-  if (cached) {
+async function fetchSignedUrl(path: string): Promise<SignedEntry> {
+  const cached = signedUrlCache.get(path);
+  if (isFresh(cached)) {
     touchCacheEntry(path, cached);
     return cached;
   }
   const pending = inflight.get(path);
   if (pending) return pending;
   const promise = (async () => {
-    const url = buildStorageUrl(path);
-    const blob = await customFetch<Blob>(url, { responseType: "blob" });
-    const objectUrl = URL.createObjectURL(blob);
-    touchCacheEntry(path, objectUrl);
-    return objectUrl;
+    const data = await customFetch<{ url: string; expiresAt: string }>(
+      buildSignUrl(path),
+    );
+    const entry: SignedEntry = {
+      url: data.url,
+      expiresAtMs: new Date(data.expiresAt).getTime(),
+    };
+    touchCacheEntry(path, entry);
+    return entry;
   })();
   inflight.set(path, promise);
   try {
@@ -63,30 +80,34 @@ async function fetchAsObjectUrl(path: string): Promise<string> {
 }
 
 /**
- * Fetch an authenticated storage object and return a stable object URL.
- * Returns `null` while the fetch is pending or if `path` is falsy.
+ * Fetch a signed GCS URL for an authenticated storage object. Returns
+ * `null` while the fetch is pending or if `path` is falsy. Once it
+ * returns a string, that URL can be dropped straight into <img src> and
+ * the browser will stream the bytes directly from GCS.
  */
 export function useObjectUrl(path: string | null | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(() =>
-    path ? (blobUrlCache.get(path) ?? null) : null,
-  );
+  const [url, setUrl] = useState<string | null>(() => {
+    if (!path) return null;
+    const cached = signedUrlCache.get(path);
+    return isFresh(cached) ? cached.url : null;
+  });
   useEffect(() => {
     if (!path) {
       setUrl(null);
       return;
     }
-    const cached = blobUrlCache.get(path);
-    if (cached) {
-      setUrl(cached);
+    const cached = signedUrlCache.get(path);
+    if (isFresh(cached)) {
+      setUrl(cached.url);
       return;
     }
-    // Clear any previous blob URL so the <img> doesn't keep showing the
+    // Clear any previous URL so the <img> doesn't keep showing the
     // wrong photo while the new one is fetched.
     setUrl(null);
     let cancelled = false;
-    fetchAsObjectUrl(path)
-      .then((resolved) => {
-        if (!cancelled) setUrl(resolved);
+    fetchSignedUrl(path)
+      .then((entry) => {
+        if (!cancelled) setUrl(entry.url);
       })
       .catch(() => {
         if (!cancelled) setUrl(null);
@@ -103,30 +124,42 @@ type AuthImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
 };
 
 /**
- * Drop-in replacement for `<img src={...}>` for objects served behind
- * `/api/storage/*`. We can't put a Bearer token on a plain <img> tag, so
- * we fetch the bytes via the authenticated API client and render a blob
- * URL. While the fetch is in flight the <img> renders with no src (so
- * the browser shows the parent's background — usually a muted skeleton).
+ * Drop-in replacement for `<img src={...}>` for private storage objects.
+ * Resolves the path to a short-lived signed GCS URL and loads the bytes
+ * natively via the browser's image pipeline (progressive decode, HTTP
+ * cache, lazy load).
+ *
+ * Important: while the signed URL is being fetched, we render NOTHING
+ * (not an empty <img>). An <img> with no src triggers the browser's
+ * broken-image placeholder icon, which looks like a load error to the
+ * user. The parent container provides its own skeleton/background.
  */
-export function AuthImage({ path, ...rest }: AuthImageProps) {
+export function AuthImage({ path, loading, ...rest }: AuthImageProps) {
   const url = useObjectUrl(path ?? null);
   if (!url) {
-    // Render a transparent placeholder so layout stays stable.
-    return <img {...rest} src={undefined} alt={rest.alt ?? ""} />;
+    return null;
   }
-  return <img {...rest} src={url} alt={rest.alt ?? ""} />;
+  return (
+    <img
+      {...rest}
+      src={url}
+      alt={rest.alt ?? ""}
+      loading={loading ?? "lazy"}
+      decoding="async"
+    />
+  );
 }
 
 /**
- * Fetch a storage object and trigger a browser download. Uses the same
- * authenticated fetch path as `AuthImage`.
+ * Fetch a storage object and trigger a browser download. Uses the
+ * authenticated streaming endpoint (not the signed URL) so we can set
+ * the Bearer token and control the downloaded filename.
  */
 export async function downloadStorageObject(
   path: string,
   filename: string,
 ): Promise<void> {
-  const url = buildStorageUrl(path);
+  const url = buildStorageStreamUrl(path);
   const blob = await customFetch<Blob>(url, { responseType: "blob" });
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");

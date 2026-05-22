@@ -149,6 +149,37 @@ export class ObjectStorageService {
     });
   }
 
+  /**
+   * Return a short-lived signed GCS URL the browser can use to download an
+   * object entity directly, without proxying through the API server. The
+   * caller is expected to have already verified ownership of the object.
+   *
+   * This is what makes <img src> work natively for private photos: we hand
+   * out a signed URL with a TTL, the <img> tag fetches bytes straight from
+   * GCS (progressive rendering, browser HTTP cache, lazy loading, parallel
+   * HTTP/2 — none of which work when bytes are streamed through Node).
+   */
+  async getObjectEntityDownloadURL(
+    objectPath: string,
+    ttlSec: number = 3600,
+  ): Promise<string> {
+    if (!objectPath.startsWith("/objects/")) {
+      throw new ObjectNotFoundError();
+    }
+    const parts = objectPath.slice(1).split("/");
+    if (parts.length < 2) {
+      throw new ObjectNotFoundError();
+    }
+    const entityId = parts.slice(1).join("/");
+    let entityDir = this.getPrivateObjectDir();
+    if (!entityDir.endsWith("/")) {
+      entityDir = `${entityDir}/`;
+    }
+    const fullPath = `${entityDir}${entityId}`;
+    const { bucketName, objectName } = parseObjectPath(fullPath);
+    return signObjectURL({ bucketName, objectName, method: "GET", ttlSec });
+  }
+
   async getObjectEntityFile(objectPath: string): Promise<File> {
     if (!objectPath.startsWith("/objects/")) {
       throw new ObjectNotFoundError();
