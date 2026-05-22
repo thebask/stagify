@@ -151,20 +151,62 @@ export function AuthImage({ path, loading, ...rest }: AuthImageProps) {
 }
 
 /**
- * Fetch a storage object and trigger a browser download. Uses the
- * authenticated streaming endpoint (not the signed URL) so we can set
- * the Bearer token and control the downloaded filename.
+ * Render the given image blob into a JPEG blob via an offscreen canvas.
+ * Falls back to the original blob if the source can't be decoded or the
+ * JPEG re-encode fails — better to download something than nothing.
+ *
+ * Quality 0.95 keeps the result visually indistinguishable from the
+ * source PNG while shrinking file size dramatically (typical 3–5× for
+ * photographic content).
+ */
+async function encodeBlobAsJpeg(source: Blob): Promise<Blob> {
+  try {
+    if (source.type === "image/jpeg") return source;
+    const bitmap = await createImageBitmap(source);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return source;
+      // JPEG has no alpha channel — paint a white background first so
+      // any transparent pixels in the source render as white, not black.
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0);
+      const jpeg = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.95);
+      });
+      return jpeg ?? source;
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return source;
+  }
+}
+
+/** Force a `.jpg` extension on a filename, replacing any existing one. */
+function withJpegExtension(filename: string): string {
+  return filename.replace(/\.[a-zA-Z0-9]{1,5}$/, "") + ".jpg";
+}
+
+/**
+ * Fetch a storage object, re-encode it as JPEG, and trigger a browser
+ * download. We re-encode (instead of downloading the raw PNG bytes)
+ * because real-estate listing portals and MLS uploaders expect JPEG.
  */
 export async function downloadStorageObject(
   path: string,
   filename: string,
 ): Promise<void> {
   const url = buildStorageStreamUrl(path);
-  const blob = await customFetch<Blob>(url, { responseType: "blob" });
-  const objectUrl = URL.createObjectURL(blob);
+  const raw = await customFetch<Blob>(url, { responseType: "blob" });
+  const jpeg = await encodeBlobAsJpeg(raw);
+  const objectUrl = URL.createObjectURL(jpeg);
   const a = document.createElement("a");
   a.href = objectUrl;
-  a.download = filename;
+  a.download = withJpegExtension(filename);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
