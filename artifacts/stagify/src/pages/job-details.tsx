@@ -435,9 +435,14 @@ export function JobDetails() {
   const { uploadFile } = useUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [zoomedPhoto, setZoomedPhoto] = useState<{ beforePath: string; afterPath: string | null; name: string; isFinal: boolean; view: "before" | "after"; photoId?: number } | null>(null);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ beforePath: string; afterPath: string | null; name: string; tier: "preview" | "hd" | "ultra" | null; view: "before" | "after"; photoId?: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [photoOrientation, setPhotoOrientation] = useState<Record<number, "portrait" | "landscape" | "square">>({});
+  // Per-photo selected tier ("preview" | "hd" | "ultra"). Drives which
+  // image is shown in the After panel, which badge color is used, and
+  // which file is downloaded. Defaults to the highest tier available;
+  // the user can click any of the other available tier pills to switch.
+  const [selectedTier, setSelectedTier] = useState<Record<number, "preview" | "hd" | "ultra">>({});
   const dragDepthRef = useRef(0);
 
   const SEEN_RENDERS_KEY = "stagify:seenRenders";
@@ -1025,27 +1030,63 @@ export function JobDetails() {
           const older = sorted.slice(RECENT_COUNT);
           const renderCard = (photo: typeof job.photos[number], idx: number) => {
           const hasComparison = !!photo.previewPath;
-          // Highest-quality render takes priority: Ultra > HD > preview.
-          const afterPath = photo.ultraPath ?? photo.finalPath ?? photo.previewPath;
-          const downloadablePath =
-            photo.ultraPath ??
-            photo.finalPath ??
-            (photo.approved === 1 ? photo.previewPath : null);
-          const isUltra = !!photo.ultraPath;
-          const isFinal = !!photo.finalPath;
+          // Build the list of tiers the user can actually switch to. We
+          // never delete a lower tier when a higher one is generated, so
+          // an Ultra-rendered photo still has its HD and Preview
+          // available for download or side-by-side comparison.
+          type Tier = "preview" | "hd" | "ultra";
+          const availableTiers: Array<{ tier: Tier; path: string }> = [];
+          if (photo.previewPath) availableTiers.push({ tier: "preview", path: photo.previewPath });
+          if (photo.finalPath) availableTiers.push({ tier: "hd", path: photo.finalPath });
+          if (photo.ultraPath) availableTiers.push({ tier: "ultra", path: photo.ultraPath });
+          // Default = highest available. If the user explicitly picked a
+          // tier earlier, honor it — UNLESS that tier no longer exists
+          // (e.g. user restored a previous preview which wiped HD/Ultra),
+          // in which case fall back to highest available.
+          const requestedTier = selectedTier[photo.id];
+          const activeTierEntry =
+            (requestedTier && availableTiers.find((t) => t.tier === requestedTier)) ||
+            availableTiers[availableTiers.length - 1];
+          const activeTier: Tier | null = activeTierEntry?.tier ?? null;
+          const afterPath = activeTierEntry?.path ?? null;
+          const downloadablePath = afterPath && (activeTier !== "preview" || photo.approved === 1) ? afterPath : null;
+          const isUltra = activeTier === "ultra";
+          const isFinal = activeTier === "hd";
           const hdKey = renderKey(photo.id, "hd", photo.finalPath);
           const ultraKey = renderKey(photo.id, "ultra", photo.ultraPath);
           const hasNewUltra = !!ultraKey && !seenRenders.has(ultraKey);
           const hasNewHd = !!hdKey && !seenRenders.has(hdKey) && !hasNewUltra;
+          // Tier-aware: only mark the tier the user is actually viewing
+          // as "seen", so the colored ring keeps drawing attention to any
+          // higher tier they haven't looked at yet.
           const markAfterSeen = () => {
-            if (hasNewUltra) markRenderSeen(ultraKey);
-            else if (hasNewHd) markRenderSeen(hdKey);
+            if (activeTier === "ultra" && hasNewUltra) markRenderSeen(ultraKey);
+            else if (activeTier === "hd" && hasNewHd) markRenderSeen(hdKey);
           };
           const downloadLabel = isUltra
             ? "Download Ultra"
             : isFinal
               ? "Download HD"
-              : "Save preview";
+              : "Download preview";
+          // Color scheme for the After badge + download button, matching
+          // the convention used elsewhere in the app (Ultra=amber/gold,
+          // HD=primary/olive, Preview=neutral slate).
+          const tierLabel: Record<Tier, string> = { preview: "Preview", hd: "HD", ultra: "Ultra" };
+          const tierBadgeClass: Record<Tier, string> = {
+            preview: "bg-slate-700",
+            hd: "bg-primary",
+            ultra: "bg-gradient-to-r from-amber-600 to-amber-700",
+          };
+          const tierPillActiveClass: Record<Tier, string> = {
+            preview: "bg-slate-700 text-white border-slate-700 shadow-sm",
+            hd: "bg-primary text-white border-primary shadow-sm",
+            ultra: "bg-gradient-to-r from-amber-600 to-amber-700 text-white border-amber-700 shadow-sm",
+          };
+          const tierPillIdleClass: Record<Tier, string> = {
+            preview: "text-slate-700 border-slate-300 hover:bg-slate-100",
+            hd: "text-primary border-primary/30 hover:bg-primary/5",
+            ultra: "text-amber-800 border-amber-300 hover:bg-amber-50",
+          };
           const photoBusy = photo.status === "analyzing" || photo.status === "finalizing";
           const photoQueued = isPhotoQueued(photo.id);
           const jobBatchProcessing = job.status === "analyzing" || job.status === "finalizing";
@@ -1132,7 +1173,7 @@ export function JobDetails() {
                   )}>
                     <button
                       type="button"
-                      onClick={() => setZoomedPhoto({ beforePath: photo.originalPath, afterPath: afterPath ?? null, name: photo.originalName, isFinal, view: "before", photoId: photo.id })}
+                      onClick={() => setZoomedPhoto({ beforePath: photo.originalPath, afterPath: afterPath ?? null, name: photo.originalName, tier: activeTier, view: "before", photoId: photo.id })}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
                       data-testid={`btn-zoom-before-${photo.id}`}
@@ -1165,7 +1206,7 @@ export function JobDetails() {
                       type="button"
                       onClick={() => {
                         markAfterSeen();
-                        setZoomedPhoto({ beforePath: photo.originalPath, afterPath: afterPath ?? null, name: photo.originalName, isFinal, view: "after", photoId: photo.id });
+                        setZoomedPhoto({ beforePath: photo.originalPath, afterPath: afterPath ?? null, name: photo.originalName, tier: activeTier, view: "after", photoId: photo.id });
                       }}
                       className="absolute inset-0 w-full h-full group/zoom cursor-zoom-in"
                       title="Click to zoom"
@@ -1182,8 +1223,16 @@ export function JobDetails() {
                         </div>
                       </div>
                     </button>
-                    <div className="absolute top-3 left-3 bg-primary text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase pointer-events-none">After</div>
-                    {isFinal && (
+                    <div
+                      className={cn(
+                        "absolute top-3 left-3 text-white text-xs px-2.5 py-1 rounded backdrop-blur-sm tracking-wide uppercase pointer-events-none font-semibold shadow-sm",
+                        activeTier ? tierBadgeClass[activeTier] : "bg-primary",
+                      )}
+                      data-testid={`badge-tier-${photo.id}`}
+                    >
+                      After{activeTier ? ` · ${tierLabel[activeTier]}` : ""}
+                    </div>
+                    {(isFinal || isUltra) && (
                       <div className="absolute bottom-2 right-3 text-[10px] text-white/80 drop-shadow-md tracking-wider uppercase pointer-events-none">
                         Virtually staged photo
                       </div>
@@ -1242,6 +1291,43 @@ export function JobDetails() {
                 </div>
               )}
 
+              {availableTiers.length > 1 && (
+                <div className="px-5 py-3 border-t bg-muted/10 flex flex-wrap items-center gap-2" data-testid={`tier-picker-${photo.id}`}>
+                  <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium mr-1">Show version:</span>
+                  {availableTiers.map(({ tier }) => {
+                    const isActive = tier === activeTier;
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTier((prev) => ({ ...prev, [photo.id]: tier }));
+                          if (tier === "hd") markRenderSeen(hdKey);
+                          if (tier === "ultra") markRenderSeen(ultraKey);
+                        }}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border transition-all",
+                          isActive ? tierPillActiveClass[tier] : cn("bg-white", tierPillIdleClass[tier]),
+                        )}
+                        data-testid={`btn-tier-${tier}-${photo.id}`}
+                        aria-pressed={isActive}
+                      >
+                        <span
+                          className={cn(
+                            "w-2 h-2 rounded-full",
+                            isActive ? "bg-white/80" : tierBadgeClass[tier],
+                          )}
+                        />
+                        {tierLabel[tier]}
+                      </button>
+                    );
+                  })}
+                  <span className="text-[11px] text-muted-foreground ml-auto hidden sm:inline">
+                    All versions are kept — switch any time.
+                  </span>
+                </div>
+              )}
+
               <div className="px-5 py-4 border-t bg-muted/10">
                 <PhotoNotesEditor
                   photoId={photo.id}
@@ -1283,7 +1369,7 @@ export function JobDetails() {
                                 beforePath: photo.originalPath,
                                 afterPath: path,
                                 name: `${photo.originalName} — v${version}`,
-                                isFinal: false,
+                                tier: "preview",
                                 view: "after",
                               })
                             }
@@ -1399,12 +1485,12 @@ export function JobDetails() {
                   )}
                 </div>
 
-                {downloadablePath && (
+                {downloadablePath && activeTier && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => handleDownload(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
-                    className="border-primary/30 text-primary hover:bg-primary/5"
+                    className={cn("border", tierPillIdleClass[activeTier])}
                     data-testid={`btn-download-${photo.id}`}
                   >
                     <Download className="w-4 h-4 mr-2" />
@@ -1569,12 +1655,13 @@ export function JobDetails() {
                 }
                 const next = sortedNav[idx + 1];
                 if (!next) return;
-                const nextAfter = next.finalPath ?? next.previewPath;
+                const nextTier: "preview" | "hd" | "ultra" | null = next.ultraPath ? "ultra" : next.finalPath ? "hd" : next.previewPath ? "preview" : null;
+                const nextAfter = next.ultraPath ?? next.finalPath ?? next.previewPath;
                 setZoomedPhoto({
                   beforePath: next.originalPath,
                   afterPath: nextAfter ?? null,
                   name: next.originalName,
-                  isFinal: !!next.finalPath,
+                  tier: nextTier,
                   view: "before",
                   photoId: next.id,
                 });
@@ -1585,12 +1672,13 @@ export function JobDetails() {
                 }
                 const prev = sortedNav[idx - 1];
                 if (!prev) return;
-                const prevAfter = prev.finalPath ?? prev.previewPath;
+                const prevTier: "preview" | "hd" | "ultra" | null = prev.ultraPath ? "ultra" : prev.finalPath ? "hd" : prev.previewPath ? "preview" : null;
+                const prevAfter = prev.ultraPath ?? prev.finalPath ?? prev.previewPath;
                 setZoomedPhoto({
                   beforePath: prev.originalPath,
                   afterPath: prevAfter ?? null,
                   name: prev.originalName,
-                  isFinal: !!prev.finalPath,
+                  tier: prevTier,
                   view: prevAfter ? "after" : "before",
                   photoId: prev.id,
                 });
@@ -1619,12 +1707,13 @@ export function JobDetails() {
                 }
                 const next = sortedNav[idx + 1];
                 if (!next) return;
-                const nextAfter = next.finalPath ?? next.previewPath;
+                const nextTier: "preview" | "hd" | "ultra" | null = next.ultraPath ? "ultra" : next.finalPath ? "hd" : next.previewPath ? "preview" : null;
+                const nextAfter = next.ultraPath ?? next.finalPath ?? next.previewPath;
                 setZoomedPhoto({
                   beforePath: next.originalPath,
                   afterPath: nextAfter ?? null,
                   name: next.originalName,
-                  isFinal: !!next.finalPath,
+                  tier: nextTier,
                   view: "before",
                   photoId: next.id,
                 });
@@ -1635,12 +1724,13 @@ export function JobDetails() {
                 }
                 const prev = sortedNav[idx - 1];
                 if (!prev) return;
-                const prevAfter = prev.finalPath ?? prev.previewPath;
+                const prevTier: "preview" | "hd" | "ultra" | null = prev.ultraPath ? "ultra" : prev.finalPath ? "hd" : prev.previewPath ? "preview" : null;
+                const prevAfter = prev.ultraPath ?? prev.finalPath ?? prev.previewPath;
                 setZoomedPhoto({
                   beforePath: prev.originalPath,
                   afterPath: prevAfter ?? null,
                   name: prev.originalName,
-                  isFinal: !!prev.finalPath,
+                  tier: prevTier,
                   view: prevAfter ? "after" : "before",
                   photoId: prev.id,
                 });
@@ -1687,9 +1777,25 @@ export function JobDetails() {
                     </span>
                   )}
                 </div>
-                {isAfter && zoomedPhoto.isFinal && (
+                {isAfter && (zoomedPhoto.tier === "hd" || zoomedPhoto.tier === "ultra") && (
                   <div className="absolute bottom-3 right-4 text-[11px] text-white/85 drop-shadow-md tracking-wider uppercase">
                     Virtually staged photo
+                  </div>
+                )}
+                {isAfter && zoomedPhoto.tier && (
+                  <div className="absolute bottom-3 left-4">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 text-[11px] text-white px-2.5 py-1 rounded backdrop-blur-sm tracking-wider uppercase font-semibold shadow-sm",
+                        zoomedPhoto.tier === "ultra"
+                          ? "bg-gradient-to-r from-amber-600 to-amber-700"
+                          : zoomedPhoto.tier === "hd"
+                            ? "bg-primary"
+                            : "bg-slate-700",
+                      )}
+                    >
+                      {zoomedPhoto.tier === "ultra" ? "Ultra" : zoomedPhoto.tier === "hd" ? "HD" : "Preview"}
+                    </span>
                   </div>
                 )}
                 {idx >= 0 && sortedNav.length > 1 && (
