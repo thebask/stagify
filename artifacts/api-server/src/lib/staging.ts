@@ -102,7 +102,15 @@ OUTPUT SPECIFICATION (target: U.S. real-estate MLS / portal use, Miami-grade qua
   · Twilight / dusk edits are allowed only if realistic (believable golden hour or blue hour with consistent light direction, no neon-purple skies, no mismatched shadows).
   · AI sky replacement is acceptable for outdoor scenes but must be realistic — clear blue or gentle clouds, never dramatic / fantasy / unrealistic skies, never altering the time of day vs. the scene's existing shadows.
   · Do not invent or add community amenities, signage, neighbor properties or anything not present in the source.
-  · Do not add brand logos, copyrighted artwork, recognizable celebrity portraits, real maps, real street addresses, or any text that could be misread as a real sign.`;
+  · Do not add brand logos, copyrighted artwork, recognizable celebrity portraits, real maps, real street addresses, or any text that could be misread as a real sign.
+
+NO TEXT / NO WATERMARK RULE (absolute, non-negotiable — common failure mode for this task):
+- DO NOT render ANY text, letters, words, numbers, captions, labels, watermarks, signatures, dates, logos, brand names, or written characters of ANY language ANYWHERE in the output image.
+- This applies to every surface: walls, posters, signs, book spines, magazine covers, picture frames, artwork, TV/monitor screens (which must stay OFF anyway), labels on bottles, jars, cans, food packaging, kitchen appliances, gym equipment, towels, rugs, cushions, blankets, t-shirts, shopping bags, license plates, street signs, storefronts, and any other element.
+- This explicitly INCLUDES disclosure-style overlays such as "Virtually staged", "Virtually staged photo", "AI staged", "Staged", "Preview", "Sample", "Draft", "Watermark", or any combination of those words. The application adds the legal disclosure overlay AFTER you produce the image — you must NOT render it inside the image itself.
+- This explicitly INCLUDES reflections: if the floor is glossy, a window is reflective, a mirror is in the scene, water is visible, etc., the reflection must not contain any text either. No ghost letters, no faint lettering, no mirrored/inverted writing on shiny surfaces.
+- If the source photo already contains visible text (e.g. a book title, a wall art with letters, a logo on an appliance), you may keep that text legibly OR blur it slightly, but you may NOT invent new text that was not in the source.
+- If you feel tempted to add a small caption, signature, watermark, or "staged photo" mark to make the image look more professional — DO NOT. It will be rejected.`;
 
 export async function analyzePhoto(
   imageDataUrl: string,
