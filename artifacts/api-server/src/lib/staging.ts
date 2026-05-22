@@ -43,6 +43,13 @@ export interface VisionAnalysis {
   horizontalReferenceLines: string[];
   recommendedStaging: string[];
   targetAtmosphere: string;
+  // True if the user notes EXPLICITLY forbid adding any decor/staging
+  // (e.g. "do not add any decor or plants", "non aggiungere niente",
+  // "no decoraciones"). Detected by the vision model so it works
+  // multilingually. When true, we bypass BOTH the per-project committed
+  // accents AND the default "add 1-3 accents" rule — and we do NOT
+  // commit any new accents from this photo to the project memory.
+  userForbidsStaging?: boolean;
 }
 
 const FIXED_PREAMBLE = `Make the image look like a real photograph, not like an AI-generated render or a synthetic visualization.
@@ -165,7 +172,8 @@ Return a JSON object with EXACTLY these keys:
   "verticalReferenceLines": ["list 2-5 specific elements visible in the photo that MUST appear as perfectly vertical lines in the output (e.g. 'left edge of the white apartment building', 'right side of the kitchen window frame', 'metal pole of the streetlight on the left'). Be concrete and visual — name what is in this exact photo."],
   "horizontalReferenceLines": ["list 2-5 specific elements that MUST appear as perfectly horizontal lines in the output (e.g. 'top of the kitchen countertop', 'baseline of the balconies on the building', 'horizon where the sea meets the sky', 'top edge of the back of the sofa'). Concrete and visual."],
   "recommendedStaging": ["3-6 specific tasteful staging additions or restylings appropriate for this room (e.g., styled bedding, curated bookshelf with 5 books and a vase, framed art, indoor plant, neatly folded towels). Only suggest items that can be PLACED on existing surfaces or hung on existing walls — never anything that would require redesigning built-in furniture or moving fixed elements."],
-  "targetAtmosphere": "1 sentence describing the final mood (e.g., 'warm Scandinavian editorial bedroom with soft daylight')"
+  "targetAtmosphere": "1 sentence describing the final mood (e.g., 'warm Scandinavian editorial bedroom with soft daylight')",
+  "userForbidsStaging": "true ONLY if the user instruction above EXPLICITLY tells you NOT to add decor, plants, accents, furniture, objects, or any staging items. Examples that should be TRUE (in any language): 'do not add any decor or plants', 'non aggiungere niente', 'do not add anything', 'no decoraciones', 'sin decoración', 'leave the room empty', 'just clean it, don't add anything'. Examples that should be FALSE: no user instruction at all, instructions only about preserving a specific element ('keep the door as it is'), instructions about style ('make it modern'), or instructions adding things ('add a plant'). When in doubt, return false. Return a JSON boolean (true/false), not a string."
 }
 
 Be specific. Mention real materials, colors, items. The hardwareToPreserve list is critical — if you miss a socket, handle, or hinge, the AI staging will replace it with a wrong one. Scan the photo carefully edge to edge.`,
@@ -761,8 +769,13 @@ export async function runPreviewPipeline(
     // and commit it.
     const roomType = (vision.roomType ?? "").trim() || "room";
     const commonArea = isCommonArea(roomType);
-    let accents: string[] | "none" = commonArea ? "none" : [];
-    if (!commonArea) {
+    // User explicitly said "do not add any decor/plants/etc." — bypass
+    // both the per-project committed accents and the default "add 1-3"
+    // rule. We also skip committing any new accents from this photo, so
+    // the project memory doesn't get poisoned by an empty list.
+    const userForbidsStaging = vision.userForbidsStaging === true;
+    let accents: string[] | "none" = (commonArea || userForbidsStaging) ? "none" : [];
+    if (!commonArea && !userForbidsStaging) {
       try {
         const existing = await hooks?.getCommittedAccents?.(roomType);
         if (existing && existing.length > 0) {
@@ -778,6 +791,9 @@ export async function runPreviewPipeline(
         const fallback = filterToAllowedAccents(vision.recommendedStaging);
         accents = fallback.length === 0 ? defaultAccentsFor(roomType) : fallback;
       }
+    }
+    if (userForbidsStaging) {
+      logger.info({ id, roomType }, "User notes forbid staging — bypassing accents and project memory");
     }
 
     const prompt = buildPrompt(vision, userNotes, accents);
