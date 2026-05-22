@@ -192,9 +192,69 @@ function withJpegExtension(filename: string): string {
 }
 
 /**
- * Fetch a storage object, re-encode it as JPEG, and trigger a browser
- * download. We re-encode (instead of downloading the raw PNG bytes)
- * because real-estate listing portals and MLS uploaders expect JPEG.
+ * Try to "share" the file via the Web Share API (iOS Safari surfaces the
+ * native share sheet, where the user can pick "Save Image" / "Save to
+ * Files"). Returns `true` if the share was initiated, `false` otherwise.
+ *
+ * We must check `canShare({ files })` BEFORE calling `share` because
+ * many desktop browsers expose `navigator.share` but cannot share files
+ * — calling without the check throws.
+ *
+ * A user-cancelled share (AbortError) is treated as success so we do NOT
+ * fall through to a second download attempt that would re-open the file.
+ */
+async function tryShareFile(jpeg: Blob, filename: string): Promise<boolean> {
+  try {
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+      share?: (data: ShareData) => Promise<void>;
+    };
+    if (typeof nav.share !== "function" || typeof nav.canShare !== "function") {
+      return false;
+    }
+    const file = new File([jpeg], filename, { type: "image/jpeg" });
+    const data: ShareData = { files: [file] };
+    if (!nav.canShare(data)) return false;
+    try {
+      await nav.share(data);
+    } catch (err) {
+      // User dismissed the share sheet → don't fall back to a download.
+      if (err instanceof Error && err.name === "AbortError") return true;
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Detect iOS Safari (incl. iPadOS Safari masquerading as Mac). On these
+ * browsers `<a download>` of a blob URL silently opens the blob in the
+ * current tab instead of saving — the only reliable save paths are the
+ * Web Share sheet or opening in a new tab so the user can long-press →
+ * "Save to Photos".
+ */
+function isIosSafari(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  const isIDevice = /iPad|iPhone|iPod/.test(ua);
+  const isIpadOs =
+    navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  return isIDevice || isIpadOs;
+}
+
+/**
+ * Fetch a storage object, re-encode it as JPEG, and surface it to the
+ * user as a download. We re-encode (instead of downloading the raw PNG
+ * bytes) because real-estate listing portals and MLS uploaders expect
+ * JPEG.
+ *
+ * Save strategies, in order:
+ *   1. Web Share API with files (iOS Safari → share sheet → Save Image).
+ *   2. `<a download>` blob URL (desktop Chrome / Firefox / Edge / Safari).
+ *   3. Open the blob URL in a new tab as a last resort (iOS Safari
+ *      without share API → user long-presses → "Save to Photos").
  */
 export async function downloadStorageObject(
   path: string,
@@ -203,12 +263,38 @@ export async function downloadStorageObject(
   const url = buildStorageStreamUrl(path);
   const raw = await customFetch<Blob>(url, { responseType: "blob" });
   const jpeg = await encodeBlobAsJpeg(raw);
+  const finalName = withJpegExtension(filename);
+
+  // On iOS Safari, try the share sheet first — it's the only way the
+  // user can actually save the image into Photos / Files.
+  if (isIosSafari()) {
+    const shared = await tryShareFile(jpeg, finalName);
+    if (shared) return;
+  }
+
   const objectUrl = URL.createObjectURL(jpeg);
-  const a = document.createElement("a");
-  a.href = objectUrl;
-  a.download = withJpegExtension(filename);
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  try {
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = finalName;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // iOS Safari ignores the `download` attribute on blob URLs and just
+    // navigates away (or does nothing). Detect that case and open the
+    // blob in a new tab so the user can long-press to save.
+    if (isIosSafari()) {
+      const win = window.open(objectUrl, "_blank");
+      if (!win) {
+        // Popup blocked — last-ditch: navigate this tab to the blob so
+        // the image is at least visible and saveable via long-press.
+        window.location.href = objectUrl;
+      }
+    }
+  } finally {
+    // Give the new tab / download time to grab the URL before revoking.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+  }
 }
