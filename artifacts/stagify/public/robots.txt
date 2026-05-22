@@ -1,0 +1,9 @@
+# https://stagifyai.replit.app/robots.txt
+# Stagify — AI virtual home staging for U.S. real estate.
+
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /api/
+
+Sitemap: https://stagifyai.replit.app/sitemap.xml
