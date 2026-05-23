@@ -18,13 +18,18 @@ import type {
 
 import type {
   AddPhotoBody,
+  AdminAddExampleBody,
   AdminBanResult,
+  AdminExampleEntry,
+  AdminExampleSourcePhoto,
   AdminGrantCreditsBody,
   AdminGrantCreditsResult,
   AdminImpersonateResult,
   AdminMergeUsersResult,
   AdminOverview,
   AdminPaymentRow,
+  AdminReorderExamples200,
+  AdminReorderExamplesBody,
   AdminRoleResult,
   AdminStopImpersonation200,
   AdminUsageDay,
@@ -1798,6 +1803,418 @@ export const useAdminStopImpersonation = <
   TContext
 > => {
   return useMutation(getAdminStopImpersonationMutationOptions(options));
+};
+
+/**
+ * @summary List curated Examples gallery entries (admin only)
+ */
+export const getAdminListExamplesUrl = () => {
+  return `/api/admin/examples`;
+};
+
+export const adminListExamples = async (
+  options?: RequestInit,
+): Promise<AdminExampleEntry[]> => {
+  return customFetch<AdminExampleEntry[]>(getAdminListExamplesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getAdminListExamplesQueryKey = () => {
+  return [`/api/admin/examples`] as const;
+};
+
+export const getAdminListExamplesQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListExamples>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof adminListExamples>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getAdminListExamplesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminListExamples>>
+  > = ({ signal }) => adminListExamples({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListExamples>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListExamplesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListExamples>>
+>;
+export type AdminListExamplesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List curated Examples gallery entries (admin only)
+ */
+
+export function useAdminListExamples<
+  TData = Awaited<ReturnType<typeof adminListExamples>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof adminListExamples>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListExamplesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Add one of the admin's own photos to the Examples gallery
+ */
+export const getAdminAddExampleUrl = () => {
+  return `/api/admin/examples`;
+};
+
+export const adminAddExample = async (
+  adminAddExampleBody: AdminAddExampleBody,
+  options?: RequestInit,
+): Promise<AdminExampleEntry> => {
+  return customFetch<AdminExampleEntry>(getAdminAddExampleUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminAddExampleBody),
+  });
+};
+
+export const getAdminAddExampleMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminAddExample>>,
+    TError,
+    { data: BodyType<AdminAddExampleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminAddExample>>,
+  TError,
+  { data: BodyType<AdminAddExampleBody> },
+  TContext
+> => {
+  const mutationKey = ["adminAddExample"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminAddExample>>,
+    { data: BodyType<AdminAddExampleBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adminAddExample(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminAddExampleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminAddExample>>
+>;
+export type AdminAddExampleMutationBody = BodyType<AdminAddExampleBody>;
+export type AdminAddExampleMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Add one of the admin's own photos to the Examples gallery
+ */
+export const useAdminAddExample = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminAddExample>>,
+    TError,
+    { data: BodyType<AdminAddExampleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminAddExample>>,
+  TError,
+  { data: BodyType<AdminAddExampleBody> },
+  TContext
+> => {
+  return useMutation(getAdminAddExampleMutationOptions(options));
+};
+
+/**
+ * @summary List admin's own photos that can be added to the Examples gallery
+ */
+export const getAdminListExampleSourcePhotosUrl = () => {
+  return `/api/admin/examples/source-photos`;
+};
+
+export const adminListExampleSourcePhotos = async (
+  options?: RequestInit,
+): Promise<AdminExampleSourcePhoto[]> => {
+  return customFetch<AdminExampleSourcePhoto[]>(
+    getAdminListExampleSourcePhotosUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getAdminListExampleSourcePhotosQueryKey = () => {
+  return [`/api/admin/examples/source-photos`] as const;
+};
+
+export const getAdminListExampleSourcePhotosQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListExampleSourcePhotos>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof adminListExampleSourcePhotos>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getAdminListExampleSourcePhotosQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminListExampleSourcePhotos>>
+  > = ({ signal }) =>
+    adminListExampleSourcePhotos({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListExampleSourcePhotos>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListExampleSourcePhotosQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListExampleSourcePhotos>>
+>;
+export type AdminListExampleSourcePhotosQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List admin's own photos that can be added to the Examples gallery
+ */
+
+export function useAdminListExampleSourcePhotos<
+  TData = Awaited<ReturnType<typeof adminListExampleSourcePhotos>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof adminListExampleSourcePhotos>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListExampleSourcePhotosQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Reorder the Examples gallery
+ */
+export const getAdminReorderExamplesUrl = () => {
+  return `/api/admin/examples/reorder`;
+};
+
+export const adminReorderExamples = async (
+  adminReorderExamplesBody: AdminReorderExamplesBody,
+  options?: RequestInit,
+): Promise<AdminReorderExamples200> => {
+  return customFetch<AdminReorderExamples200>(getAdminReorderExamplesUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminReorderExamplesBody),
+  });
+};
+
+export const getAdminReorderExamplesMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminReorderExamples>>,
+    TError,
+    { data: BodyType<AdminReorderExamplesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminReorderExamples>>,
+  TError,
+  { data: BodyType<AdminReorderExamplesBody> },
+  TContext
+> => {
+  const mutationKey = ["adminReorderExamples"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminReorderExamples>>,
+    { data: BodyType<AdminReorderExamplesBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adminReorderExamples(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminReorderExamplesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminReorderExamples>>
+>;
+export type AdminReorderExamplesMutationBody =
+  BodyType<AdminReorderExamplesBody>;
+export type AdminReorderExamplesMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Reorder the Examples gallery
+ */
+export const useAdminReorderExamples = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminReorderExamples>>,
+    TError,
+    { data: BodyType<AdminReorderExamplesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminReorderExamples>>,
+  TError,
+  { data: BodyType<AdminReorderExamplesBody> },
+  TContext
+> => {
+  return useMutation(getAdminReorderExamplesMutationOptions(options));
+};
+
+/**
+ * @summary Remove an entry from the Examples gallery
+ */
+export const getAdminDeleteExampleUrl = (id: number) => {
+  return `/api/admin/examples/${id}`;
+};
+
+export const adminDeleteExample = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getAdminDeleteExampleUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getAdminDeleteExampleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminDeleteExample>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminDeleteExample>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["adminDeleteExample"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminDeleteExample>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminDeleteExample(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminDeleteExampleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminDeleteExample>>
+>;
+
+export type AdminDeleteExampleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove an entry from the Examples gallery
+ */
+export const useAdminDeleteExample = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminDeleteExample>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminDeleteExample>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getAdminDeleteExampleMutationOptions(options));
 };
 
 /**

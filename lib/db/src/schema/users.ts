@@ -8,6 +8,11 @@ export const users = pgTable("users", {
   stripeCustomerId: text("stripe_customer_id"),
   isAdmin: boolean("is_admin").notNull().default(false),
   bannedAt: timestamp("banned_at", { withTimezone: true }),
+  // First time this user landed and we created their personal copy of the
+  // admin-curated "Examples" project (or skipped because none existed).
+  // Set once, never cleared: deleting the Examples project does NOT cause
+  // it to be re-seeded.
+  examplesSeededAt: timestamp("examples_seeded_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

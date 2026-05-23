@@ -14,8 +14,15 @@ import {
   useAdminDemoteUser,
   useAdminBanUser,
   useAdminUnbanUser,
+  useAdminListExamples,
+  useAdminAddExample,
+  useAdminDeleteExample,
+  useAdminReorderExamples,
+  useAdminListExampleSourcePhotos,
   getAdminListUsersQueryKey,
+  getAdminListExamplesQueryKey,
 } from "@workspace/api-client-react";
+import { AuthImage } from "@/components/auth-image";
 import { useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -38,6 +45,10 @@ import {
   ShieldOff,
   Ban,
   RotateCcw,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Plus,
 } from "lucide-react";
 
 type AdminUser = {
@@ -56,7 +67,7 @@ type AdminUser = {
 const cents = (c: number) =>
   (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-type Tab = "overview" | "users" | "usage" | "payments";
+type Tab = "overview" | "users" | "usage" | "payments" | "examples";
 
 export function Admin() {
   const me = useGetMyCredits();
@@ -101,6 +112,7 @@ export function Admin() {
               ["users", "Users"],
               ["usage", "Usage"],
               ["payments", "Payments"],
+              ["examples", "Examples"],
             ] as Array<[Tab, string]>
           ).map(([k, label]) => (
             <button
@@ -122,6 +134,7 @@ export function Admin() {
         {tab === "users" && <UsersTab />}
         {tab === "usage" && <UsageTab />}
         {tab === "payments" && <PaymentsTab />}
+        {tab === "examples" && <ExamplesTab />}
       </div>
     </Layout>
   );
@@ -820,6 +833,287 @@ function PaymentsTab() {
             )}
           </tbody>
         </table>
+      </div>
+    </div>
+  );
+}
+
+function ExamplesTab() {
+  const { data, isLoading } = useAdminListExamples();
+  const addMut = useAdminAddExample();
+  const delMut = useAdminDeleteExample();
+  const reorderMut = useAdminReorderExamples();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pendingId, setPendingId] = useState<number | null>(null);
+
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: getAdminListExamplesQueryKey() });
+
+  const handleAdd = async (photoId: number, name?: string) => {
+    try {
+      await addMut.mutateAsync({ data: { photoId, ...(name ? { name } : {}) } });
+      await invalidate();
+      toast({ title: "Added to Examples" });
+      setPickerOpen(false);
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Could not add",
+        description: "Please try again.",
+      });
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("Remove this photo from the Examples gallery?")) return;
+    setPendingId(id);
+    try {
+      await delMut.mutateAsync({ id });
+      await invalidate();
+      toast({ title: "Removed" });
+    } catch {
+      toast({ variant: "destructive", title: "Could not remove" });
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const move = async (id: number, dir: -1 | 1) => {
+    if (!data) return;
+    const ids = data.map((r) => r.id);
+    const idx = ids.indexOf(id);
+    const swap = idx + dir;
+    if (idx < 0 || swap < 0 || swap >= ids.length) return;
+    const next = [...ids];
+    [next[idx], next[swap]] = [next[swap]!, next[idx]!];
+    try {
+      await reorderMut.mutateAsync({ data: { orderedIds: next } });
+      await invalidate();
+    } catch {
+      toast({ variant: "destructive", title: "Could not reorder" });
+    }
+  };
+
+  if (isLoading) return <Skeleton className="h-96 w-full" />;
+  const rows = data ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h2 className="text-lg font-medium">Examples gallery</h2>
+          <p className="text-sm text-muted-foreground max-w-2xl">
+            These photos are copied into every new user's account as a project
+            named "Examples" the first time they open the app. Changes here do
+            not affect users who already received their copy.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:opacity-90"
+          data-testid="btn-add-example"
+        >
+          <Plus className="w-4 h-4" /> Add photo
+        </button>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="border border-dashed rounded-xl p-10 text-center text-muted-foreground">
+          No examples yet. Click "Add photo" to pick from your own projects.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {rows.map((r, i) => {
+            const displayPath = r.ultraPath ?? r.finalPath ?? r.previewPath;
+            return (
+              <div
+                key={r.id}
+                className="border rounded-xl overflow-hidden bg-card flex flex-col"
+                data-testid={`example-card-${r.id}`}
+              >
+                <div className="aspect-[4/3] bg-muted">
+                  {displayPath ? (
+                    <AuthImage
+                      path={displayPath}
+                      alt={r.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+                      No preview
+                    </div>
+                  )}
+                </div>
+                <div className="p-3 space-y-2">
+                  <div className="font-medium text-sm truncate" title={r.name}>
+                    {r.name}
+                  </div>
+                  <div className="flex items-center gap-2 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    {r.previewPath && <span>Preview</span>}
+                    {r.finalPath && <span>HD</span>}
+                    {r.ultraPath && <span>Ultra</span>}
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => move(r.id, -1)}
+                        disabled={i === 0 || reorderMut.isPending}
+                        className="p-1.5 rounded-md border hover:bg-accent disabled:opacity-40"
+                        title="Move up"
+                        data-testid={`btn-up-${r.id}`}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => move(r.id, 1)}
+                        disabled={i === rows.length - 1 || reorderMut.isPending}
+                        className="p-1.5 rounded-md border hover:bg-accent disabled:opacity-40"
+                        title="Move down"
+                        data-testid={`btn-down-${r.id}`}
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(r.id)}
+                      disabled={pendingId === r.id}
+                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-destructive/40 text-destructive hover:bg-destructive/10 disabled:opacity-60"
+                      data-testid={`btn-delete-example-${r.id}`}
+                    >
+                      <Trash2 className="w-3 h-3" /> Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {pickerOpen && (
+        <ExamplePicker
+          onClose={() => setPickerOpen(false)}
+          onPick={handleAdd}
+          alreadyAddedIds={
+            new Set(rows.map((r) => r.sourcePhotoId).filter((x): x is number => !!x))
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+function ExamplePicker({
+  onClose,
+  onPick,
+  alreadyAddedIds,
+}: {
+  onClose: () => void;
+  onPick: (photoId: number, name?: string) => void;
+  alreadyAddedIds: Set<number>;
+}) {
+  const { data, isLoading } = useAdminListExampleSourcePhotos();
+  const [q, setQ] = useState("");
+  const filtered = useMemo(() => {
+    const list = data ?? [];
+    if (!q) return list;
+    const lower = q.toLowerCase();
+    return list.filter(
+      (p) =>
+        p.originalName.toLowerCase().includes(lower) ||
+        p.jobName.toLowerCase().includes(lower),
+    );
+  }, [data, q]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-background rounded-xl border w-full max-w-4xl max-h-[85vh] flex flex-col">
+        <div className="flex items-center justify-between p-4 border-b">
+          <div>
+            <h3 className="font-serif text-lg">Pick a photo for Examples</h3>
+            <p className="text-xs text-muted-foreground">
+              Choose from your own projects. The photo must already have a
+              preview generated.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-md hover:bg-accent"
+            data-testid="btn-close-picker"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-4 border-b">
+          <input
+            type="text"
+            placeholder="Search by photo or project name..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="w-full px-3 py-2 text-sm border rounded-md bg-background"
+            data-testid="input-picker-search"
+          />
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">
+          {isLoading ? (
+            <Skeleton className="h-64 w-full" />
+          ) : filtered.length === 0 ? (
+            <div className="text-center text-muted-foreground py-10 text-sm">
+              No photos match.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {filtered.map((p) => {
+                const already = alreadyAddedIds.has(p.id);
+                const displayPath = p.ultraPath ?? p.finalPath ?? p.previewPath;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => !already && onPick(p.id)}
+                    disabled={already}
+                    className={`text-left border rounded-lg overflow-hidden bg-card transition ${
+                      already
+                        ? "opacity-50 cursor-not-allowed"
+                        : "hover:border-primary hover:shadow-sm"
+                    }`}
+                    data-testid={`picker-photo-${p.id}`}
+                  >
+                    <div className="aspect-[4/3] bg-muted">
+                      {displayPath && (
+                        <AuthImage
+                          path={displayPath}
+                          alt={p.originalName}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                    </div>
+                    <div className="p-2">
+                      <div className="text-xs font-medium truncate">
+                        {p.originalName}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground truncate">
+                        {p.jobName}
+                      </div>
+                      {already && (
+                        <div className="text-[10px] text-primary mt-0.5">
+                          Already added
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

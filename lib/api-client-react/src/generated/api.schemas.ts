@@ -245,6 +245,41 @@ export interface AdminGrantCreditsResult {
   granted: number;
 }
 
+export interface AdminExampleEntry {
+  id: number;
+  sortOrder: number;
+  name: string;
+  originalPath: string;
+  previewPath?: string | null;
+  finalPath?: string | null;
+  ultraPath?: string | null;
+  userNotes?: string | null;
+  sourcePhotoId?: number | null;
+  createdAt: string;
+}
+
+export interface AdminExampleSourcePhoto {
+  id: number;
+  jobId: number;
+  jobName: string;
+  originalName: string;
+  originalPath: string;
+  previewPath?: string | null;
+  finalPath?: string | null;
+  ultraPath?: string | null;
+  userNotes?: string | null;
+}
+
+export interface AdminAddExampleBody {
+  photoId: number;
+  /** @maxLength 120 */
+  name?: string;
+}
+
+export interface AdminReorderExamplesBody {
+  orderedIds: number[];
+}
+
 export interface AdminPaymentRow {
   id: number;
   userId: string;
@@ -267,5 +302,9 @@ export type ListCreditTransactionsParams = {
 export type ExportAccount200 = { [key: string]: unknown };
 
 export type AdminStopImpersonation200 = {
+  ok: boolean;
+};
+
+export type AdminReorderExamples200 = {
   ok: boolean;
 };

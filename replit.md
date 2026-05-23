@@ -38,6 +38,9 @@ with a "Virtually staged photo" disclosure watermark.
 - `artifacts/api-server/src/lib/objectStorage.ts` — GCS upload/download via internal signer
 - `artifacts/api-server/src/lib/credits.ts` — credit grant/refund helpers, signup bonus
 - `artifacts/api-server/src/lib/impersonation.ts` — signed cookie helpers for admin "View as user"
+- `artifacts/api-server/src/lib/examples.ts` — lazy per-user duplication of the admin Examples gallery
+- `artifacts/api-server/src/routes/adminExamples.ts` — admin CRUD for the Examples gallery
+- `lib/db/src/schema/examplePhotos.ts` — curated Examples gallery (source-of-truth rows)
 - `artifacts/api-server/src/middlewares/requireAdmin.ts` — `ADMIN_EMAILS` env allowlist (comma-separated)
 - `artifacts/stagify/src/pages/{landing,home,new-job,job-details}.tsx` — main UI
 - `artifacts/stagify/src/components/{layout,buy-credits-modal}.tsx` — shell + Stripe checkout entry
@@ -130,6 +133,30 @@ _Populate as you build — explicit user instructions worth remembering across s
   cookie). Moderation while impersonated reuses the existing per-user
   endpoints (delete photo/job, regenerate, etc.) — no separate admin routes
   needed.
+
+## Examples gallery (admin-curated demo project)
+
+- Admins curate a global "Examples" gallery in the Admin → Examples tab:
+  pick photos from their own projects (must already have a preview), reorder,
+  delete. Source-of-truth lives in the `example_photos` table — each row is
+  a snapshot of the source photo's paths + name + notes, so deleting/editing
+  the source photo later does not break the gallery.
+- First time any user calls `GET /jobs`, `lib/examples.ts:ensureUserHasExamplesJob`
+  atomically claims `users.examplesSeededAt` (single conditional UPDATE …
+  RETURNING) and, in the same transaction, creates a personal "Examples"
+  job that duplicates every gallery entry into the user's own `photos`
+  rows. Object storage paths are shared verbatim (content-addressed; never
+  overwritten), so no bytes are copied.
+- Seeded photos start with `previewAttemptCount = 5`. Under the
+  5-attempts-per-credit rule this means the user's first regeneration
+  costs 1 credit (no free starter regenerations) since they never paid the
+  initial preview; subsequent regenerations follow the normal cycle.
+- Seeding is one-shot per user: deleting the Examples job does NOT
+  recreate it, and changes the admin makes to the gallery do NOT
+  retroactively touch users who already received their copy.
+- The admin curation routes (`/admin/examples*`) are blocked while an
+  admin is impersonating a user — otherwise "View as" would let the
+  admin publish another user's private photos into the global gallery.
 
 ## Operations & monitoring
 

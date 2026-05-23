@@ -7,13 +7,18 @@
  */
 
 export * from "./addPhotoBody";
+export * from "./adminAddExampleBody";
 export * from "./adminBanResult";
+export * from "./adminExampleEntry";
+export * from "./adminExampleSourcePhoto";
 export * from "./adminGrantCreditsBody";
 export * from "./adminGrantCreditsResult";
 export * from "./adminImpersonateResult";
 export * from "./adminMergeUsersResult";
 export * from "./adminOverview";
 export * from "./adminPaymentRow";
+export * from "./adminReorderExamples200";
+export * from "./adminReorderExamplesBody";
 export * from "./adminRoleResult";
 export * from "./adminStopImpersonation200";
 export * from "./adminUsageDay";

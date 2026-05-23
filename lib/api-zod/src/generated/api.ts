@@ -276,6 +276,71 @@ export const AdminStopImpersonationResponse = zod.object({
 });
 
 /**
+ * @summary List curated Examples gallery entries (admin only)
+ */
+export const AdminListExamplesResponseItem = zod.object({
+  id: zod.number(),
+  sortOrder: zod.number(),
+  name: zod.string(),
+  originalPath: zod.string(),
+  previewPath: zod.string().nullish(),
+  finalPath: zod.string().nullish(),
+  ultraPath: zod.string().nullish(),
+  userNotes: zod.string().nullish(),
+  sourcePhotoId: zod.number().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const AdminListExamplesResponse = zod.array(
+  AdminListExamplesResponseItem,
+);
+
+/**
+ * @summary Add one of the admin's own photos to the Examples gallery
+ */
+export const adminAddExampleBodyNameMax = 120;
+
+export const AdminAddExampleBody = zod.object({
+  photoId: zod.number(),
+  name: zod.string().max(adminAddExampleBodyNameMax).optional(),
+});
+
+/**
+ * @summary List admin's own photos that can be added to the Examples gallery
+ */
+export const AdminListExampleSourcePhotosResponseItem = zod.object({
+  id: zod.number(),
+  jobId: zod.number(),
+  jobName: zod.string(),
+  originalName: zod.string(),
+  originalPath: zod.string(),
+  previewPath: zod.string().nullish(),
+  finalPath: zod.string().nullish(),
+  ultraPath: zod.string().nullish(),
+  userNotes: zod.string().nullish(),
+});
+export const AdminListExampleSourcePhotosResponse = zod.array(
+  AdminListExampleSourcePhotosResponseItem,
+);
+
+/**
+ * @summary Reorder the Examples gallery
+ */
+export const AdminReorderExamplesBody = zod.object({
+  orderedIds: zod.array(zod.number()),
+});
+
+export const AdminReorderExamplesResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Remove an entry from the Examples gallery
+ */
+export const AdminDeleteExampleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary Recent purchases (admin only)
  */
 export const AdminListPaymentsResponseItem = zod.object({

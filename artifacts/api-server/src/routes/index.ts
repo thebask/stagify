@@ -5,6 +5,7 @@ import jobsRouter from "./jobs";
 import creditsRouter from "./credits";
 import accountRouter from "./account";
 import adminRouter from "./admin";
+import adminExamplesRouter from "./adminExamples";
 import { requireAuth } from "../middlewares/requireAuth";
 import { requireAdmin } from "../middlewares/requireAdmin";
 import { userActionRateLimit } from "../middlewares/rateLimit";
@@ -20,6 +21,7 @@ router.use(requireAuth, accountRouter);
 // Under load Clerk rate-limited those lookups, requireAuth fell back to
 // `email=null`, and requireAdmin then 403'd the admin user too.
 router.use("/admin", requireAuth, requireAdmin, adminRouter);
+router.use("/admin", requireAuth, requireAdmin, adminExamplesRouter);
 // Apply a per-user rate limit specifically to the improve-notes endpoint.
 // This endpoint is free (no credit charge) but triggers a real multimodal
 // LLM call on every request, making it a target for unbounded AI abuse.

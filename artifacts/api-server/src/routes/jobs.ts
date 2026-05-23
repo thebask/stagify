@@ -28,6 +28,7 @@ import {
   runWithConcurrency,
 } from "../lib/photoPipeline";
 import { sendJobReadyEmail } from "../lib/email";
+import { ensureUserHasExamplesJob } from "../lib/examples";
 
 async function maybeNotifyJobReady(
   jobId: number,
@@ -100,6 +101,10 @@ async function loadOwnedPhoto(id: number, userId: string) {
 }
 
 router.get("/jobs", async (req, res) => {
+  // Lazy-seed: first authenticated load of the project list duplicates
+  // the admin-curated Examples gallery into a personal project. No-op
+  // after the first call (idempotent via users.examplesSeededAt).
+  await ensureUserHasExamplesJob(req.userId!);
   const rows = await db
     .select({
       job: jobs,

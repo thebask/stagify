@@ -393,6 +393,97 @@ paths:
                 properties:
                   ok:
                     type: boolean
+  /admin/examples:
+    get:
+      operationId: adminListExamples
+      tags: [admin]
+      summary: List curated Examples gallery entries (admin only)
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminExampleEntry"
+    post:
+      operationId: adminAddExample
+      tags: [admin]
+      summary: Add one of the admin's own photos to the Examples gallery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAddExampleBody"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminExampleEntry"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Source photo not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /admin/examples/source-photos:
+    get:
+      operationId: adminListExampleSourcePhotos
+      tags: [admin]
+      summary: List admin's own photos that can be added to the Examples gallery
+      responses:
+        "200":
+          description: Source photos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminExampleSourcePhoto"
+  /admin/examples/reorder:
+    patch:
+      operationId: adminReorderExamples
+      tags: [admin]
+      summary: Reorder the Examples gallery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReorderExamplesBody"
+      responses:
+        "200":
+          description: Reordered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+  /admin/examples/{id}:
+    delete:
+      operationId: adminDeleteExample
+      tags: [admin]
+      summary: Remove an entry from the Examples gallery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
   /admin/payments:
     get:
       operationId: adminListPayments
@@ -1320,6 +1411,46 @@ components:
         userId: { type: string }
         credits: { type: integer }
         granted: { type: integer }
+    AdminExampleEntry:
+      type: object
+      required: [id, sortOrder, name, originalPath, createdAt]
+      properties:
+        id: { type: integer }
+        sortOrder: { type: integer }
+        name: { type: string }
+        originalPath: { type: string }
+        previewPath: { type: string, nullable: true }
+        finalPath: { type: string, nullable: true }
+        ultraPath: { type: string, nullable: true }
+        userNotes: { type: string, nullable: true }
+        sourcePhotoId: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+    AdminExampleSourcePhoto:
+      type: object
+      required: [id, jobId, jobName, originalName, originalPath]
+      properties:
+        id: { type: integer }
+        jobId: { type: integer }
+        jobName: { type: string }
+        originalName: { type: string }
+        originalPath: { type: string }
+        previewPath: { type: string, nullable: true }
+        finalPath: { type: string, nullable: true }
+        ultraPath: { type: string, nullable: true }
+        userNotes: { type: string, nullable: true }
+    AdminAddExampleBody:
+      type: object
+      required: [photoId]
+      properties:
+        photoId: { type: integer }
+        name: { type: string, maxLength: 120 }
+    AdminReorderExamplesBody:
+      type: object
+      required: [orderedIds]
+      properties:
+        orderedIds:
+          type: array
+          items: { type: integer }
     AdminPaymentRow:
       type: object
       required: [id, userId, credits, priceCents, createdAt]
