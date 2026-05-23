@@ -1126,7 +1126,12 @@ export function JobDetails() {
             availableTiers[availableTiers.length - 1];
           const activeTier: Tier | null = activeTierEntry?.tier ?? null;
           const afterPath = activeTierEntry?.path ?? null;
-          const downloadablePath = afterPath && (activeTier !== "preview" || photo.approved === 1) ? afterPath : null;
+          // Show the download button as soon as ANY render exists for the
+          // photo (preview, HD, or Ultra) — including before the user
+          // approves the preview. The watermark / disclosure handling is
+          // applied server-side, so an unapproved preview is still safe to
+          // download as a working copy.
+          const downloadablePath = afterPath ?? null;
           const isUltra = activeTier === "ultra";
           const isFinal = activeTier === "hd";
           const hdKey = renderKey(photo.id, "hd", photo.finalPath);

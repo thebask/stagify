@@ -260,10 +260,30 @@ export async function downloadStorageObject(
   path: string,
   filename: string,
 ): Promise<void> {
-  const url = buildStorageStreamUrl(path);
-  const raw = await customFetch<Blob>(url, { responseType: "blob" });
-  const jpeg = await encodeBlobAsJpeg(raw);
+  // Prefer the short-lived signed GCS URL over the API stream. The same
+  // bytes were already pulled by the on-screen <img> through `AuthImage`,
+  // so the browser's HTTP cache short-circuits this fetch and the
+  // download feels instant. The signed URL is itself memoized in
+  // `signedUrlCache`, so we don't even hit `/api/storage/sign` again on
+  // repeated clicks.
   const finalName = withJpegExtension(filename);
+  let raw: Blob;
+  try {
+    const signed = await fetchSignedUrl(path);
+    const resp = await fetch(signed.url);
+    if (!resp.ok) throw new Error(`status ${resp.status}`);
+    raw = await resp.blob();
+  } catch {
+    // Fall back to the authenticated streaming endpoint if the signed
+    // URL pathway fails for any reason (CORS, signed-URL expiry, etc).
+    const url = buildStorageStreamUrl(path);
+    raw = await customFetch<Blob>(url, { responseType: "blob" });
+  }
+  // Re-encoding PNG → JPEG can take 1–2s for HD/Ultra renders on a
+  // mid-range laptop, so skip it whenever the source is already JPEG
+  // (the function does this internally, but the early return makes the
+  // hot path obvious here too).
+  const jpeg = raw.type === "image/jpeg" ? raw : await encodeBlobAsJpeg(raw);
 
   // On iOS Safari, try the share sheet first — it's the only way the
   // user can actually save the image into Photos / Files.
