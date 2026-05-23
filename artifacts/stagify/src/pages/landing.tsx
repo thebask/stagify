@@ -8,6 +8,7 @@ import {
   Building2,
   Check,
   ArrowRight,
+  RefreshCw,
 } from "lucide-react";
 import beforeKitchen from "@assets/5840e605-f0c3-4aa3-ac3a-34611cb93c3f_1778203891105.avif";
 import afterKitchen from "@assets/a5eb5b06-1690-4482-9721-72d48eed2e62_1778203869616.png";
@@ -168,6 +169,83 @@ function HowItWorks() {
               <p className="text-sm text-muted-foreground">{s.body}</p>
             </div>
           ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FiveTries() {
+  const tries = [
+    { n: 1, label: "Sofa in the fireplace", tone: "muted" },
+    { n: 2, label: "A bit better", tone: "muted" },
+    { n: 3, label: "Almost there", tone: "muted" },
+    { n: 4, label: "Warmer, please", tone: "muted" },
+    { n: 5, label: "Listing-ready", tone: "primary" },
+  ];
+  return (
+    <section className="container mx-auto px-6 py-24">
+      <div className="max-w-5xl mx-auto grid md:grid-cols-2 gap-12 items-center">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium uppercase tracking-wider mb-4">
+            <RefreshCw className="w-3 h-3" /> 5 tries are on us
+          </div>
+          <h2 className="font-serif text-4xl md:text-5xl mb-4 leading-tight">
+            AI doesn't always nail it
+            <br />
+            on the first try.
+          </h2>
+          <p className="text-muted-foreground mb-4">
+            Sometimes the sofa ends up where the dog used to sleep. So 1 credit
+            doesn't buy you 1 photo — it buys you{" "}
+            <span className="text-foreground font-medium">5 attempts</span> on
+            the same room. The first preview, plus 4 free regenerations to
+            nudge the AI toward what you actually had in mind.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Change the style, swap the sofa, ask for more light — until the
+            shot is listing-ready. Only the 6th try uses a new credit, and
+            then you get 4 free again.
+          </p>
+        </div>
+
+        <div className="relative">
+          <div className="grid grid-cols-5 gap-2 sm:gap-3">
+            {tries.map((t) => (
+              <div
+                key={t.n}
+                className={`aspect-[3/4] rounded-xl border flex flex-col items-center justify-between p-2 sm:p-3 text-center transition ${
+                  t.tone === "primary"
+                    ? "bg-primary text-primary-foreground border-primary shadow-lg scale-105"
+                    : "bg-card text-muted-foreground border-border"
+                }`}
+              >
+                <div
+                  className={`text-[10px] uppercase tracking-wider font-medium ${
+                    t.tone === "primary" ? "opacity-90" : "opacity-60"
+                  }`}
+                >
+                  Try {t.n}
+                </div>
+                <div className="flex-1 flex items-center justify-center">
+                  {t.tone === "primary" ? (
+                    <Check className="w-6 h-6 sm:w-8 sm:h-8" strokeWidth={2.5} />
+                  ) : (
+                    <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 opacity-50" />
+                  )}
+                </div>
+                <div className="text-[9px] sm:text-[10px] leading-tight font-medium min-h-[2.2em]">
+                  {t.label}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground px-1">
+            <span>1 credit</span>
+            <span className="font-medium text-primary">
+              = up to 5 attempts on the same photo
+            </span>
+          </div>
         </div>
       </div>
     </section>
@@ -430,6 +508,7 @@ export function Landing() {
       <Hero />
       <BeforeAfter />
       <HowItWorks />
+      <FiveTries />
       <ForWho />
       {paymentsEnabled ? <Pricing /> : <BetaNotice />}
       <Testimonials />
