@@ -315,7 +315,7 @@ export function JobDetails() {
 
   const handleAssignPhoto = async (
     photoId: number,
-    target: "examples" | "hero_before" | "hero_after" | "tour_1" | "tour_2" | "tour_3" | "tour_4" | "tour_5",
+    target: "examples" | "slot_1" | "slot_2" | "slot_3" | "slot_4" | "slot_5" | "slot_6",
   ) => {
     try {
       if (target === "examples") {
@@ -1428,24 +1428,16 @@ export function JobDetails() {
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56">
-                        <DropdownMenuLabel>Homepage hero</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => handleAssignPhoto(photo.id, "hero_before")}>
-                          Use as hero — Before
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleAssignPhoto(photo.id, "hero_after")}>
-                          Use as hero — After
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel>Homepage tour</DropdownMenuLabel>
-                        {([1, 2, 3, 4, 5] as const).map((n) => (
+                        <DropdownMenuLabel>Homepage showcase</DropdownMenuLabel>
+                        {([1, 2, 3, 4, 5, 6] as const).map((n) => (
                           <DropdownMenuItem
                             key={n}
                             onClick={() =>
-                              handleAssignPhoto(photo.id, `tour_${n}` as
-                                | "tour_1" | "tour_2" | "tour_3" | "tour_4" | "tour_5")
+                              handleAssignPhoto(photo.id, `slot_${n}` as
+                                | "slot_1" | "slot_2" | "slot_3" | "slot_4" | "slot_5" | "slot_6")
                             }
                           >
-                            Tour slot {n}
+                            Use in homepage slot {n}
                           </DropdownMenuItem>
                         ))}
                         <DropdownMenuSeparator />

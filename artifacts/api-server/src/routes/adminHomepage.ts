@@ -10,14 +10,18 @@ import { db, homepageSlots, photos, jobs } from "@workspace/db";
 
 const router: IRouter = Router();
 
+// Homepage showcase slots. Each slot is ONE full project assignment —
+// the row already stores both the original (before) AND the
+// preview/final/ultra (after) of the same source photo, so a single
+// assignment carries the full before/after pair. The landing page
+// stacks every assigned slot vertically.
 export const HOMEPAGE_SLOTS = [
-  "hero_before",
-  "hero_after",
-  "tour_1",
-  "tour_2",
-  "tour_3",
-  "tour_4",
-  "tour_5",
+  "slot_1",
+  "slot_2",
+  "slot_3",
+  "slot_4",
+  "slot_5",
+  "slot_6",
 ] as const;
 export type HomepageSlotName = (typeof HOMEPAGE_SLOTS)[number];
 

@@ -1038,13 +1038,12 @@ function HomepageTab() {
   const rows = data ?? [];
 
   const SLOT_LABELS: Record<string, string> = {
-    hero_before: "Hero — Before",
-    hero_after: "Hero — After",
-    tour_1: "Tour 1",
-    tour_2: "Tour 2",
-    tour_3: "Tour 3",
-    tour_4: "Tour 4",
-    tour_5: "Tour 5",
+    slot_1: "Slot 1",
+    slot_2: "Slot 2",
+    slot_3: "Slot 3",
+    slot_4: "Slot 4",
+    slot_5: "Slot 5",
+    slot_6: "Slot 6",
   };
 
   return (
@@ -1052,11 +1051,11 @@ function HomepageTab() {
       <div>
         <h2 className="text-lg font-medium">Homepage slots</h2>
         <p className="text-sm text-muted-foreground max-w-2xl">
-          Assign photos from your own projects (use the shield icon next to
-          the trash icon on any photo in a project) to power the public
-          landing page: the big Hero before/after and the Tour section.
-          Hero needs both <em>Before</em> and <em>After</em>. The Tour section
-          shows up only when at least 3 tour slots are assigned.
+          Assign projects from the home page (shield icon on any project
+          card → "Use in homepage slot N") to power the public landing
+          page. Each slot holds one full project — the before AND the
+          after of the same photo stay together. Assigned slots are
+          stacked vertically on the landing.
         </p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
