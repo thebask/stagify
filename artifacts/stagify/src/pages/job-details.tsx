@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Layout } from "@/components/layout";
 import { useRoute } from "wouter";
 import {
@@ -22,6 +22,7 @@ import {
   useAdminAddExample,
   useAdminAssignHomepageSlot,
   useAdminShareProject,
+  useAdminListUsers,
   getGetJobQueryKey,
 } from "@workspace/api-client-react";
 import {
@@ -332,12 +333,10 @@ export function JobDetails() {
     }
   };
 
-  const handleShareProject = async () => {
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const handleShareConfirm = async (email: string) => {
     if (!job?.id) return;
-    const email = window.prompt(
-      "Share this project with which user? Enter their email address. They must already have a Stagify account.",
-    );
-    if (!email) return;
     try {
       const res = await shareProjectMut.mutateAsync({
         jobId: job.id,
@@ -347,6 +346,7 @@ export function JobDetails() {
         title: "Project shared",
         description: `Copied ${res.photoCount} photo${res.photoCount === 1 ? "" : "s"} to ${res.targetEmail ?? "the user"}.`,
       });
+      setShareOpen(false);
     } catch (e: unknown) {
       const msg =
         (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -987,7 +987,7 @@ export function JobDetails() {
             <Button
               variant="outline"
               size="lg"
-              onClick={handleShareProject}
+              onClick={() => setShareOpen(true)}
               disabled={shareProjectMut.isPending}
               className="shadow-sm"
               title="Admin: copy this project to another user's account"
@@ -1960,6 +1960,153 @@ export function JobDetails() {
           })()}
         </DialogContent>
       </Dialog>
+      {isAdmin && (
+        <ShareProjectDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          onConfirm={handleShareConfirm}
+          isPending={shareProjectMut.isPending}
+        />
+      )}
     </Layout>
+  );
+}
+
+function ShareProjectDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  isPending,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onConfirm: (email: string) => void;
+  isPending: boolean;
+}) {
+  const { data: users, isLoading } = useAdminListUsers();
+  const [query, setQuery] = useState("");
+  const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
+
+  // Reset internal state every time the dialog reopens so the admin
+  // always starts from a clean search box.
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setSelectedEmail(null);
+    }
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    type UserWithEmail = { id: string; email: string };
+    const list: UserWithEmail[] = (users ?? [])
+      .filter((u) => typeof u.email === "string" && u.email.length > 0)
+      .map((u) => ({ id: u.id, email: u.email as string }));
+    const q = query.trim().toLowerCase();
+    if (!q) return list.slice(0, 50);
+    return list.filter((u) => u.email.toLowerCase().includes(q)).slice(0, 50);
+  }, [users, query]);
+
+  const exactMatch = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    return (users ?? []).find((u) => (u.email ?? "").toLowerCase() === q) ?? null;
+  }, [users, query]);
+
+  const effectiveEmail = selectedEmail ?? (exactMatch?.email ?? null);
+  const canConfirm = !!effectiveEmail && !isPending;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md p-0 gap-0 overflow-hidden">
+        <div className="p-5 border-b">
+          <DialogTitle className="font-serif text-xl">Share project</DialogTitle>
+          <p className="text-sm text-muted-foreground mt-1">
+            Pick a Stagify user. A full copy of this project will appear in
+            their account.
+          </p>
+        </div>
+        <div className="p-4 space-y-3">
+          <input
+            type="text"
+            autoFocus
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedEmail(null);
+            }}
+            placeholder="Type a name or email…"
+            className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            data-testid="input-share-search"
+          />
+          <div className="border rounded-md max-h-72 overflow-y-auto bg-card">
+            {isLoading ? (
+              <div className="px-3 py-4 text-sm text-muted-foreground">
+                Loading users…
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="px-3 py-4 text-sm text-muted-foreground">
+                No matching users. They must sign in once before they can
+                receive a shared project.
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {filtered.map((u) => {
+                  const isSelected = effectiveEmail === u.email;
+                  return (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEmail(u.email);
+                          setQuery(u.email);
+                        }}
+                        className={cn(
+                          "w-full text-left px-3 py-2 text-sm transition-colors hover:bg-accent flex items-center justify-between gap-3",
+                          isSelected && "bg-primary/10 hover:bg-primary/15",
+                        )}
+                        data-testid={`share-user-option-${u.id}`}
+                      >
+                        <span className="truncate">{u.email}</span>
+                        {isSelected && (
+                          <Check className="w-4 h-4 text-primary shrink-0" />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {effectiveEmail && (
+            <p className="text-xs text-muted-foreground">
+              This project will be copied to{" "}
+              <span className="font-medium text-foreground">{effectiveEmail}</span>.
+            </p>
+          )}
+        </div>
+        <div className="px-4 py-3 border-t bg-muted/30 flex items-center justify-end gap-2">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isPending}
+            data-testid="btn-share-cancel"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={() => effectiveEmail && onConfirm(effectiveEmail)}
+            disabled={!canConfirm}
+            data-testid="btn-share-confirm"
+          >
+            {isPending ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Share2 className="w-4 h-4 mr-2" />
+            )}
+            Share project
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
