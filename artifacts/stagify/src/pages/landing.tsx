@@ -148,6 +148,17 @@ function Showcase() {
         ];
   return (
     <section className="container mx-auto px-6 pb-24">
+      <div className="max-w-3xl mx-auto text-center mb-14">
+        <h2 className="font-serif text-4xl md:text-5xl mb-4 leading-tight">
+          Truth, <span className="italic text-primary">beautifully told.</span>
+        </h2>
+        <p className="text-muted-foreground text-base md:text-lg">
+          We render every space faithfully — same walls, same light, same
+          bones — then dress it with the kind of furniture that makes a
+          listing sell. No fantasy, just the most beautiful, honest version
+          of the room.
+        </p>
+      </div>
       <div className="max-w-5xl mx-auto space-y-10">
         {pairs.map((p) => (
           <div key={p.key} className="grid md:grid-cols-2 gap-6">
