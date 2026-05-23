@@ -1,24 +1,138 @@
 import { Layout } from "@/components/layout";
-import { useListJobs, useDeleteJob, getListJobsQueryKey } from "@workspace/api-client-react";
+import {
+  useListJobs,
+  useDeleteJob,
+  useGetMyCredits,
+  useAdminAddExample,
+  useAdminAssignHomepageSlot,
+  useAdminShareProject,
+  useAdminListUsers,
+  getListJobsQueryKey,
+  getGetJobQueryKey,
+  getJob,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { format } from "date-fns";
-import { useEffect, useState } from "react";
-import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2, UploadCloud, Wand2, Download, Sparkles, Eye } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, ImageIcon, Clock, CheckCircle2, AlertCircle, Trash2, UploadCloud, Wand2, Download, Sparkles, Eye, Shield, Share2, Check, Loader2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import { OnboardingTour } from "@/components/onboarding-tour";
 import { DemoModal } from "@/components/demo-modal";
 
+type HomepageSlot =
+  | "hero_before"
+  | "hero_after"
+  | "tour_1"
+  | "tour_2"
+  | "tour_3"
+  | "tour_4"
+  | "tour_5";
+
 export function Home() {
   const { data: jobs, isLoading, isError } = useListJobs();
   const deleteJob = useDeleteJob();
+  const credits = useGetMyCredits();
+  const isAdmin = credits.data?.isAdmin === true;
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [demoOpen, setDemoOpen] = useState(false);
+  const [shareJobId, setShareJobId] = useState<number | null>(null);
+  const addExampleMut = useAdminAddExample();
+  const assignSlotMut = useAdminAssignHomepageSlot();
+  const shareMut = useAdminShareProject();
   const isFirstVisit = !isLoading && (!jobs || jobs.length === 0);
+
+  // Lazy-fetch a project and return the ID of the FIRST photo that is
+  // ready to publish (approved if any approved photos exist, otherwise
+  // any photo with a preview). Returns null when nothing is publishable.
+  const pickPublishablePhotoId = async (jobId: number): Promise<number | null> => {
+    const job = await queryClient.fetchQuery({
+      queryKey: getGetJobQueryKey(jobId),
+      queryFn: () => getJob(jobId),
+    });
+    const photos = job?.photos ?? [];
+    const approved = photos.find((p) => p.approved === 1 && p.previewPath);
+    if (approved) return approved.id;
+    const anyPreview = photos.find((p) => p.previewPath);
+    return anyPreview?.id ?? null;
+  };
+
+  const handleAssignSlot = async (jobId: number, slot: HomepageSlot) => {
+    try {
+      const photoId = await pickPublishablePhotoId(jobId);
+      if (!photoId) {
+        toast({
+          variant: "destructive",
+          title: "Nothing to publish yet",
+          description: "Generate and approve at least one photo first.",
+        });
+        return;
+      }
+      await assignSlotMut.mutateAsync({ slot, data: { photoId } });
+      toast({ title: "Assigned to homepage", description: slot.replace("_", " ") });
+    } catch (e: unknown) {
+      const msg =
+        (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "Please try again.";
+      toast({ variant: "destructive", title: "Could not assign", description: msg });
+    }
+  };
+
+  const handleAddToExamples = async (jobId: number) => {
+    try {
+      const photoId = await pickPublishablePhotoId(jobId);
+      if (!photoId) {
+        toast({
+          variant: "destructive",
+          title: "Nothing to publish yet",
+          description: "Generate and approve at least one photo first.",
+        });
+        return;
+      }
+      await addExampleMut.mutateAsync({ data: { photoId } });
+      toast({ title: "Added to Examples gallery" });
+    } catch (e: unknown) {
+      const msg =
+        (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "Please try again.";
+      toast({ variant: "destructive", title: "Could not add", description: msg });
+    }
+  };
+
+  const handleShareConfirm = async (email: string) => {
+    if (shareJobId == null) return;
+    try {
+      const res = await shareMut.mutateAsync({
+        jobId: shareJobId,
+        data: { targetEmail: email.trim() },
+      });
+      toast({
+        title: "Project shared",
+        description: `Copied ${res.photoCount} photo${res.photoCount === 1 ? "" : "s"} to ${res.targetEmail ?? "the user"}.`,
+      });
+      setShareJobId(null);
+    } catch (e: unknown) {
+      const msg =
+        (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "Please try again.";
+      toast({ variant: "destructive", title: "Could not share", description: msg });
+    }
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -187,20 +301,226 @@ export function Home() {
                   </div>
                 </div>
               </Link>
-              <button
-                type="button"
-                onClick={(e) => handleDelete(e, job.id, job.name)}
-                disabled={deleteJob.isPending}
-                className="absolute bottom-5 right-5 w-9 h-9 rounded-full bg-white border border-transparent text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 disabled:opacity-50"
-                title="Delete project"
-                data-testid={`btn-delete-job-${job.id}`}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <div className="absolute bottom-5 right-5 flex items-center gap-1">
+                {isAdmin && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        className="w-9 h-9 rounded-full bg-white border border-transparent text-muted-foreground hover:text-primary hover:border-primary/30 hover:bg-primary/5 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                        title="Admin actions"
+                        data-testid={`btn-admin-actions-${job.id}`}
+                      >
+                        <Shield className="w-4 h-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      className="w-60"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                    >
+                      <DropdownMenuItem
+                        onSelect={() => setShareJobId(job.id)}
+                        data-testid={`menu-share-${job.id}`}
+                      >
+                        <Share2 className="w-4 h-4 mr-2" />
+                        Share project…
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>Homepage hero</DropdownMenuLabel>
+                      <DropdownMenuItem onSelect={() => handleAssignSlot(job.id, "hero_before")}>
+                        Use as hero — Before
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => handleAssignSlot(job.id, "hero_after")}>
+                        Use as hero — After
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>Homepage tour</DropdownMenuLabel>
+                      {([1, 2, 3, 4, 5] as const).map((n) => (
+                        <DropdownMenuItem
+                          key={n}
+                          onSelect={() => handleAssignSlot(job.id, `tour_${n}` as HomepageSlot)}
+                        >
+                          Tour slot {n}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => handleAddToExamples(job.id)}>
+                        Add to Examples gallery
+                      </DropdownMenuItem>
+                      <div className="px-2 py-1.5 text-[10px] text-muted-foreground">
+                        Uses the first approved photo of this project.
+                      </div>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => handleDelete(e, job.id, job.name)}
+                  disabled={deleteJob.isPending}
+                  className="w-9 h-9 rounded-full bg-white border border-transparent text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 disabled:opacity-50"
+                  title="Delete project"
+                  data-testid={`btn-delete-job-${job.id}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           ))}
         </div>
       )}
+      {isAdmin && (
+        <ShareProjectDialog
+          open={shareJobId != null}
+          onOpenChange={(v) => !v && setShareJobId(null)}
+          onConfirm={handleShareConfirm}
+          isPending={shareMut.isPending}
+        />
+      )}
     </Layout>
+  );
+}
+
+function ShareProjectDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  isPending,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onConfirm: (email: string) => void;
+  isPending: boolean;
+}) {
+  const { data: users, isLoading } = useAdminListUsers();
+  const [query, setQuery] = useState("");
+  const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setSelectedEmail(null);
+    }
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    type UserWithEmail = { id: string; email: string };
+    const list: UserWithEmail[] = (users ?? [])
+      .filter((u) => typeof u.email === "string" && u.email.length > 0)
+      .map((u) => ({ id: u.id, email: u.email as string }));
+    const q = query.trim().toLowerCase();
+    if (!q) return list.slice(0, 50);
+    return list.filter((u) => u.email.toLowerCase().includes(q)).slice(0, 50);
+  }, [users, query]);
+
+  const exactMatch = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    return (users ?? []).find((u) => (u.email ?? "").toLowerCase() === q) ?? null;
+  }, [users, query]);
+
+  const effectiveEmail = selectedEmail ?? (exactMatch?.email ?? null);
+  const canConfirm = !!effectiveEmail && !isPending;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md p-0 gap-0 overflow-hidden">
+        <div className="p-5 border-b">
+          <DialogTitle className="font-serif text-xl">Share project</DialogTitle>
+          <p className="text-sm text-muted-foreground mt-1">
+            Pick a Stagify user. A full copy of this project will appear in
+            their account.
+          </p>
+        </div>
+        <div className="p-4 space-y-3">
+          <input
+            type="text"
+            autoFocus
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedEmail(null);
+            }}
+            placeholder="Type a name or email…"
+            className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            data-testid="input-share-search"
+          />
+          <div className="border rounded-md max-h-72 overflow-y-auto bg-card">
+            {isLoading ? (
+              <div className="px-3 py-4 text-sm text-muted-foreground">
+                Loading users…
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="px-3 py-4 text-sm text-muted-foreground">
+                No matching users. They must sign in once before they can
+                receive a shared project.
+              </div>
+            ) : (
+              <ul className="divide-y">
+                {filtered.map((u) => {
+                  const isSelected = effectiveEmail === u.email;
+                  return (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEmail(u.email);
+                          setQuery(u.email);
+                        }}
+                        className={cn(
+                          "w-full text-left px-3 py-2 text-sm transition-colors hover:bg-accent flex items-center justify-between gap-3",
+                          isSelected && "bg-primary/10 hover:bg-primary/15",
+                        )}
+                        data-testid={`share-user-option-${u.id}`}
+                      >
+                        <span className="truncate">{u.email}</span>
+                        {isSelected && (
+                          <Check className="w-4 h-4 text-primary shrink-0" />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {effectiveEmail && (
+            <p className="text-xs text-muted-foreground">
+              This project will be copied to{" "}
+              <span className="font-medium text-foreground">{effectiveEmail}</span>.
+            </p>
+          )}
+        </div>
+        <div className="px-4 py-3 border-t bg-muted/30 flex items-center justify-end gap-2">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isPending}
+            data-testid="btn-share-cancel"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={() => effectiveEmail && onConfirm(effectiveEmail)}
+            disabled={!canConfirm}
+            data-testid="btn-share-confirm"
+          >
+            {isPending ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Share2 className="w-4 h-4 mr-2" />
+            )}
+            Share project
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
