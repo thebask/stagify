@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, lazy, Suspense } from "react";
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { ClerkProvider, SignIn, SignUp, Show, useClerk, useAuth } from "@clerk/react";
@@ -9,15 +9,39 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { Home } from "@/pages/home";
-import { NewJob } from "@/pages/new-job";
-import { JobDetails } from "@/pages/job-details";
-import { Account } from "@/pages/account";
-import { Admin } from "@/pages/admin";
-import { PrivacyPolicy, TermsOfService, CookiePolicy } from "@/pages/legal";
-import { Landing, BlogPlaceholder } from "@/pages/landing";
+import { Landing } from "@/pages/landing";
 import { CookieBanner } from "@/components/cookie-banner";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { identifyUser, resetAnalytics, track } from "@/lib/analytics";
+
+// Code-split heavier / rarely-visited routes. Keeps initial bundle small so
+// the landing page and the project list (Home) load fast.
+const NewJob = lazy(() => import("@/pages/new-job").then((m) => ({ default: m.NewJob })));
+const JobDetails = lazy(() =>
+  import("@/pages/job-details").then((m) => ({ default: m.JobDetails })),
+);
+const Account = lazy(() => import("@/pages/account").then((m) => ({ default: m.Account })));
+const Admin = lazy(() => import("@/pages/admin").then((m) => ({ default: m.Admin })));
+const PrivacyPolicy = lazy(() =>
+  import("@/pages/legal").then((m) => ({ default: m.PrivacyPolicy })),
+);
+const TermsOfService = lazy(() =>
+  import("@/pages/legal").then((m) => ({ default: m.TermsOfService })),
+);
+const CookiePolicy = lazy(() =>
+  import("@/pages/legal").then((m) => ({ default: m.CookiePolicy })),
+);
+const BlogPlaceholder = lazy(() =>
+  import("@/pages/landing").then((m) => ({ default: m.BlogPlaceholder })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[60dvh] items-center justify-center text-muted-foreground">
+      Loading…
+    </div>
+  );
+}
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -188,41 +212,43 @@ function ClerkQueryCacheInvalidator() {
 
 function Router() {
   return (
-    <Switch>
-      <Route path="/" component={HomeRedirect} />
-      <Route path="/blog" component={BlogPlaceholder} />
-      <Route path="/sign-in/*?" component={SignInPage} />
-      <Route path="/sign-up/*?" component={SignUpPage} />
-      <Route path="/app">
-        <Protected>
-          <Home />
-        </Protected>
-      </Route>
-      <Route path="/app/jobs/new">
-        <Protected>
-          <NewJob />
-        </Protected>
-      </Route>
-      <Route path="/app/jobs/:id">
-        <Protected>
-          <JobDetails />
-        </Protected>
-      </Route>
-      <Route path="/app/account">
-        <Protected>
-          <Account />
-        </Protected>
-      </Route>
-      <Route path="/app/admin">
-        <Protected>
-          <Admin />
-        </Protected>
-      </Route>
-      <Route path="/privacy" component={PrivacyPolicy} />
-      <Route path="/terms" component={TermsOfService} />
-      <Route path="/cookies" component={CookiePolicy} />
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense fallback={<RouteFallback />}>
+      <Switch>
+        <Route path="/" component={HomeRedirect} />
+        <Route path="/blog" component={BlogPlaceholder} />
+        <Route path="/sign-in/*?" component={SignInPage} />
+        <Route path="/sign-up/*?" component={SignUpPage} />
+        <Route path="/app">
+          <Protected>
+            <Home />
+          </Protected>
+        </Route>
+        <Route path="/app/jobs/new">
+          <Protected>
+            <NewJob />
+          </Protected>
+        </Route>
+        <Route path="/app/jobs/:id">
+          <Protected>
+            <JobDetails />
+          </Protected>
+        </Route>
+        <Route path="/app/account">
+          <Protected>
+            <Account />
+          </Protected>
+        </Route>
+        <Route path="/app/admin">
+          <Protected>
+            <Admin />
+          </Protected>
+        </Route>
+        <Route path="/privacy" component={PrivacyPolicy} />
+        <Route path="/terms" component={TermsOfService} />
+        <Route path="/cookies" component={CookiePolicy} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 

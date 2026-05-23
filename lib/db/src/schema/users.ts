@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, boolean, serial, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, integer, boolean, serial, uniqueIndex, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -47,6 +47,14 @@ export const creditTransactions = pgTable(
     idempotencyKeyUnique: uniqueIndex(
       "credit_transactions_user_idempotency_key_unique",
     ).on(t.userId, t.idempotencyKey),
+    // Admin queries (revenue, purchases per user, recent payments) and
+    // user-facing transaction history both scan by user_id sorted by created_at.
+    userCreatedIdx: index("credit_transactions_user_created_idx").on(
+      t.userId,
+      t.createdAt,
+    ),
+    // /admin/payments scans all purchases recent-first.
+    createdIdx: index("credit_transactions_created_idx").on(t.createdAt),
   }),
 );
 

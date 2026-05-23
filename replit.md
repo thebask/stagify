@@ -177,6 +177,13 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
+- **Prod DB index rollout**: `db push` creates indexes WITHOUT `CONCURRENTLY`,
+  which briefly blocks writes on the indexed table. For releases that add
+  indexes on hot tables (`jobs`, `photos`, `credit_transactions`), run
+  `psql "$PROD_DATABASE_URL" -f scripts/src/prod-indexes.sql` against
+  production BEFORE running `db push` there, so the indexes already exist
+  and `db push` becomes a no-op for them. The script uses
+  `CREATE INDEX CONCURRENTLY IF NOT EXISTS` and is safe to re-run.
 - After editing `lib/api-spec/openapi.yaml`: run `pnpm --filter @workspace/api-spec run codegen`,
   then `pnpm run typecheck:libs` before typechecking the artifacts.
 - After editing `lib/db/src/schema/*`: `pnpm --filter @workspace/db run push`.

@@ -29,6 +29,7 @@ import {
 } from "../lib/photoPipeline";
 import { sendJobReadyEmail } from "../lib/email";
 import { ensureUserHasExamplesJob } from "../lib/examples";
+import { generationRateLimit } from "../middlewares/rateLimit";
 
 async function maybeNotifyJobReady(
   jobId: number,
@@ -384,7 +385,7 @@ router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
   res.json(result);
 });
 
-router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) => {
+router.post("/jobs/:id/generate-previews", generationRateLimit, async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
   if (id === null) {
     res.status(400).json({ error: "Invalid id" });
@@ -517,7 +518,7 @@ router.post("/jobs/:id/generate-previews", async (req: Request, res: Response) =
   res.json(refreshed);
 });
 
-router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => {
+router.post("/jobs/:id/generate-finals", generationRateLimit, async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
   if (id === null) {
     res.status(400).json({ error: "Invalid id" });
@@ -635,7 +636,7 @@ router.post("/jobs/:id/generate-finals", async (req: Request, res: Response) => 
 
 // Batch: generate Ultra renders for every approved photo in the job that
 // doesn't already have one. Costs ULTRA_CREDIT_COST per photo.
-router.post("/jobs/:id/generate-ultras", async (req: Request, res: Response) => {
+router.post("/jobs/:id/generate-ultras", generationRateLimit, async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
   if (id === null) {
     res.status(400).json({ error: "Invalid id" });
@@ -865,6 +866,7 @@ router.post("/photos/:id/approve", async (req: Request, res: Response) => {
 
 router.post(
   "/photos/:id/regenerate-preview",
+  generationRateLimit,
   async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) {
@@ -976,6 +978,7 @@ router.post(
 
 router.post(
   "/photos/:id/generate-final",
+  generationRateLimit,
   async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) {
@@ -1072,6 +1075,7 @@ router.post(
 
 router.post(
   "/photos/:id/generate-ultra",
+  generationRateLimit,
   async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) {
@@ -1164,6 +1168,7 @@ router.post(
 
 router.post(
   "/photos/:id/generate-preview",
+  generationRateLimit,
   async (req: Request, res: Response) => {
     const id = parseId(req.params.id);
     if (id === null) {

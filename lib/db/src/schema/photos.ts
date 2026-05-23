@@ -5,6 +5,7 @@ import {
   timestamp,
   integer,
   jsonb,
+  index,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -49,7 +50,13 @@ export const photos = pgTable("photos", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-});
+}, (t) => ({
+  // Hot path: GET /jobs/:id loads all photos for a job ordered by id.
+  jobIdIdx: index("photos_job_id_idx").on(t.jobId, t.id),
+  // Stuck-photo sweep filters on status IN (analyzing,finalizing) AND
+  // updated_at < cutoff. Composite index covers both predicates.
+  statusUpdatedIdx: index("photos_status_updated_at_idx").on(t.status, t.updatedAt),
+}));
 
 export const insertPhotoSchema = createInsertSchema(photos).omit({
   id: true,
