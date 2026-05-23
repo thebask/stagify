@@ -19,11 +19,14 @@ import type {
 import type {
   AddPhotoBody,
   AdminAddExampleBody,
+  AdminAssignHomepageSlot200,
+  AdminAssignHomepageSlotBody,
   AdminBanResult,
   AdminExampleEntry,
   AdminExampleSourcePhoto,
   AdminGrantCreditsBody,
   AdminGrantCreditsResult,
+  AdminHomepageSlot,
   AdminImpersonateResult,
   AdminMergeUsersResult,
   AdminOverview,
@@ -31,6 +34,8 @@ import type {
   AdminReorderExamples200,
   AdminReorderExamplesBody,
   AdminRoleResult,
+  AdminShareProjectBody,
+  AdminShareProjectResult,
   AdminStopImpersonation200,
   AdminUsageDay,
   AdminUserRow,
@@ -44,6 +49,7 @@ import type {
   ErrorEnvelope,
   ExportAccount200,
   HealthStatus,
+  HomepageSlotPublic,
   ImproveNotesBody,
   ImproveNotesResponse,
   Job,
@@ -2216,6 +2222,419 @@ export const useAdminDeleteExample = <
 > => {
   return useMutation(getAdminDeleteExampleMutationOptions(options));
 };
+
+/**
+ * @summary List every homepage slot with its current assignment
+ */
+export const getAdminListHomepageSlotsUrl = () => {
+  return `/api/admin/homepage-slots`;
+};
+
+export const adminListHomepageSlots = async (
+  options?: RequestInit,
+): Promise<AdminHomepageSlot[]> => {
+  return customFetch<AdminHomepageSlot[]>(getAdminListHomepageSlotsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getAdminListHomepageSlotsQueryKey = () => {
+  return [`/api/admin/homepage-slots`] as const;
+};
+
+export const getAdminListHomepageSlotsQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListHomepageSlots>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof adminListHomepageSlots>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getAdminListHomepageSlotsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminListHomepageSlots>>
+  > = ({ signal }) => adminListHomepageSlots({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListHomepageSlots>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListHomepageSlotsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListHomepageSlots>>
+>;
+export type AdminListHomepageSlotsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List every homepage slot with its current assignment
+ */
+
+export function useAdminListHomepageSlots<
+  TData = Awaited<ReturnType<typeof adminListHomepageSlots>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof adminListHomepageSlots>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListHomepageSlotsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Assign one of the admin's photos to a homepage slot
+ */
+export const getAdminAssignHomepageSlotUrl = (slot: string) => {
+  return `/api/admin/homepage-slots/${slot}`;
+};
+
+export const adminAssignHomepageSlot = async (
+  slot: string,
+  adminAssignHomepageSlotBody: AdminAssignHomepageSlotBody,
+  options?: RequestInit,
+): Promise<AdminAssignHomepageSlot200> => {
+  return customFetch<AdminAssignHomepageSlot200>(
+    getAdminAssignHomepageSlotUrl(slot),
+    {
+      ...options,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(adminAssignHomepageSlotBody),
+    },
+  );
+};
+
+export const getAdminAssignHomepageSlotMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminAssignHomepageSlot>>,
+    TError,
+    { slot: string; data: BodyType<AdminAssignHomepageSlotBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminAssignHomepageSlot>>,
+  TError,
+  { slot: string; data: BodyType<AdminAssignHomepageSlotBody> },
+  TContext
+> => {
+  const mutationKey = ["adminAssignHomepageSlot"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminAssignHomepageSlot>>,
+    { slot: string; data: BodyType<AdminAssignHomepageSlotBody> }
+  > = (props) => {
+    const { slot, data } = props ?? {};
+
+    return adminAssignHomepageSlot(slot, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminAssignHomepageSlotMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminAssignHomepageSlot>>
+>;
+export type AdminAssignHomepageSlotMutationBody =
+  BodyType<AdminAssignHomepageSlotBody>;
+export type AdminAssignHomepageSlotMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Assign one of the admin's photos to a homepage slot
+ */
+export const useAdminAssignHomepageSlot = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminAssignHomepageSlot>>,
+    TError,
+    { slot: string; data: BodyType<AdminAssignHomepageSlotBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminAssignHomepageSlot>>,
+  TError,
+  { slot: string; data: BodyType<AdminAssignHomepageSlotBody> },
+  TContext
+> => {
+  return useMutation(getAdminAssignHomepageSlotMutationOptions(options));
+};
+
+/**
+ * @summary Clear a homepage slot
+ */
+export const getAdminClearHomepageSlotUrl = (slot: string) => {
+  return `/api/admin/homepage-slots/${slot}`;
+};
+
+export const adminClearHomepageSlot = async (
+  slot: string,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getAdminClearHomepageSlotUrl(slot), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getAdminClearHomepageSlotMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminClearHomepageSlot>>,
+    TError,
+    { slot: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminClearHomepageSlot>>,
+  TError,
+  { slot: string },
+  TContext
+> => {
+  const mutationKey = ["adminClearHomepageSlot"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminClearHomepageSlot>>,
+    { slot: string }
+  > = (props) => {
+    const { slot } = props ?? {};
+
+    return adminClearHomepageSlot(slot, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminClearHomepageSlotMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminClearHomepageSlot>>
+>;
+
+export type AdminClearHomepageSlotMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Clear a homepage slot
+ */
+export const useAdminClearHomepageSlot = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminClearHomepageSlot>>,
+    TError,
+    { slot: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminClearHomepageSlot>>,
+  TError,
+  { slot: string },
+  TContext
+> => {
+  return useMutation(getAdminClearHomepageSlotMutationOptions(options));
+};
+
+/**
+ * @summary Duplicate a project under another user's account (admin only)
+ */
+export const getAdminShareProjectUrl = (jobId: number) => {
+  return `/api/admin/jobs/${jobId}/share`;
+};
+
+export const adminShareProject = async (
+  jobId: number,
+  adminShareProjectBody: AdminShareProjectBody,
+  options?: RequestInit,
+): Promise<AdminShareProjectResult> => {
+  return customFetch<AdminShareProjectResult>(getAdminShareProjectUrl(jobId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminShareProjectBody),
+  });
+};
+
+export const getAdminShareProjectMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminShareProject>>,
+    TError,
+    { jobId: number; data: BodyType<AdminShareProjectBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminShareProject>>,
+  TError,
+  { jobId: number; data: BodyType<AdminShareProjectBody> },
+  TContext
+> => {
+  const mutationKey = ["adminShareProject"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminShareProject>>,
+    { jobId: number; data: BodyType<AdminShareProjectBody> }
+  > = (props) => {
+    const { jobId, data } = props ?? {};
+
+    return adminShareProject(jobId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminShareProjectMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminShareProject>>
+>;
+export type AdminShareProjectMutationBody = BodyType<AdminShareProjectBody>;
+export type AdminShareProjectMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Duplicate a project under another user's account (admin only)
+ */
+export const useAdminShareProject = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminShareProject>>,
+    TError,
+    { jobId: number; data: BodyType<AdminShareProjectBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminShareProject>>,
+  TError,
+  { jobId: number; data: BodyType<AdminShareProjectBody> },
+  TContext
+> => {
+  return useMutation(getAdminShareProjectMutationOptions(options));
+};
+
+/**
+ * @summary Public landing-page data (every slot, with image URLs)
+ */
+export const getGetHomepageUrl = () => {
+  return `/api/homepage`;
+};
+
+export const getHomepage = async (
+  options?: RequestInit,
+): Promise<HomepageSlotPublic[]> => {
+  return customFetch<HomepageSlotPublic[]>(getGetHomepageUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetHomepageQueryKey = () => {
+  return [`/api/homepage`] as const;
+};
+
+export const getGetHomepageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getHomepage>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getHomepage>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetHomepageQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getHomepage>>> = ({
+    signal,
+  }) => getHomepage({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getHomepage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetHomepageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getHomepage>>
+>;
+export type GetHomepageQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Public landing-page data (every slot, with image URLs)
+ */
+
+export function useGetHomepage<
+  TData = Awaited<ReturnType<typeof getHomepage>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getHomepage>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetHomepageQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Recent purchases (admin only)

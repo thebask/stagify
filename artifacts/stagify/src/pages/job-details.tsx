@@ -19,15 +19,26 @@ import {
   useCancelJob,
   useUpdatePhoto,
   useImprovePhotoNotes,
+  useAdminAddExample,
+  useAdminAssignHomepageSlot,
+  useAdminShareProject,
   getGetJobQueryKey,
 } from "@workspace/api-client-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useUpload } from "@workspace/object-storage-web";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -296,6 +307,53 @@ export function JobDetails() {
   const retryFailed = useRetryFailedPhotos();
   const updateJob = useUpdateJob();
   const creditsQuery = useGetMyCredits();
+  const isAdmin = creditsQuery.data?.isAdmin === true;
+  const addExampleMut = useAdminAddExample();
+  const assignHomepageMut = useAdminAssignHomepageSlot();
+  const shareProjectMut = useAdminShareProject();
+
+  const handleAssignPhoto = async (
+    photoId: number,
+    target: "examples" | "hero_before" | "hero_after" | "tour_1" | "tour_2" | "tour_3" | "tour_4" | "tour_5",
+  ) => {
+    try {
+      if (target === "examples") {
+        await addExampleMut.mutateAsync({ data: { photoId } });
+        toast({ title: "Added to Examples gallery" });
+      } else {
+        await assignHomepageMut.mutateAsync({ slot: target, data: { photoId } });
+        toast({ title: "Assigned to homepage", description: target.replace("_", " ") });
+      }
+    } catch (e: unknown) {
+      const msg =
+        (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "Please try again.";
+      toast({ variant: "destructive", title: "Could not assign", description: msg });
+    }
+  };
+
+  const handleShareProject = async () => {
+    if (!job?.id) return;
+    const email = window.prompt(
+      "Share this project with which user? Enter their email address. They must already have a Stagify account.",
+    );
+    if (!email) return;
+    try {
+      const res = await shareProjectMut.mutateAsync({
+        jobId: job.id,
+        data: { targetEmail: email.trim() },
+      });
+      toast({
+        title: "Project shared",
+        description: `Copied ${res.photoCount} photo${res.photoCount === 1 ? "" : "s"} to ${res.targetEmail ?? "the user"}.`,
+      });
+    } catch (e: unknown) {
+      const msg =
+        (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "Please try again.";
+      toast({ variant: "destructive", title: "Could not share", description: msg });
+    }
+  };
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -925,6 +983,25 @@ export function JobDetails() {
             </Button>
           )}
 
+          {isAdmin && (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={handleShareProject}
+              disabled={shareProjectMut.isPending}
+              className="shadow-sm"
+              title="Admin: copy this project to another user's account"
+              data-testid="btn-share-project"
+            >
+              {shareProjectMut.isPending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Share2 className="w-4 h-4 mr-2" />
+              )}
+              Share project
+            </Button>
+          )}
+
           {(isUploaded || (isPreviewsReady && job.photos.some(p => p.status === "uploaded" || p.status === "error"))) && (
             <Button 
               size="lg" 
@@ -1151,18 +1228,60 @@ export function JobDetails() {
                     </span>
                   )}
                 </div>
-                {canEditPhoto && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePhoto(photo.id)}
-                    disabled={deletePhoto.isPending}
-                    className="text-muted-foreground hover:text-destructive p-2 rounded-md transition-colors disabled:opacity-50"
-                    title="Delete photo"
-                    data-testid={`btn-delete-photo-${photo.id}`}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  {isAdmin && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-primary p-2 rounded-md transition-colors"
+                          title="Admin: assign to homepage / examples"
+                          data-testid={`btn-assign-photo-${photo.id}`}
+                        >
+                          <Shield className="w-4 h-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuLabel>Homepage hero</DropdownMenuLabel>
+                        <DropdownMenuItem onClick={() => handleAssignPhoto(photo.id, "hero_before")}>
+                          Use as hero — Before
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleAssignPhoto(photo.id, "hero_after")}>
+                          Use as hero — After
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>Homepage tour</DropdownMenuLabel>
+                        {([1, 2, 3, 4, 5] as const).map((n) => (
+                          <DropdownMenuItem
+                            key={n}
+                            onClick={() =>
+                              handleAssignPhoto(photo.id, `tour_${n}` as
+                                | "tour_1" | "tour_2" | "tour_3" | "tour_4" | "tour_5")
+                            }
+                          >
+                            Tour slot {n}
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => handleAssignPhoto(photo.id, "examples")}>
+                          Add to Examples gallery
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  {canEditPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePhoto(photo.id)}
+                      disabled={deletePhoto.isPending}
+                      className="text-muted-foreground hover:text-destructive p-2 rounded-md transition-colors disabled:opacity-50"
+                      title="Delete photo"
+                      data-testid={`btn-delete-photo-${photo.id}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {hasComparison ? (

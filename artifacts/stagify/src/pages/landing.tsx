@@ -9,10 +9,31 @@ import {
   Check,
   ArrowRight,
   RefreshCw,
+  Eye,
 } from "lucide-react";
 import beforeKitchen from "@assets/5840e605-f0c3-4aa3-ac3a-34611cb93c3f_1778203891105.avif";
 import afterKitchen from "@assets/a5eb5b06-1690-4482-9721-72d48eed2e62_1778203869616.png";
 import { paymentsEnabled, betaContactEmail } from "@/lib/payments";
+import { useGetHomepage } from "@workspace/api-client-react";
+
+// Public landing-page data hook. Returns one entry per known slot with
+// `assigned: false` for empty ones, so the landing can decide between the
+// admin-curated photo or a default fallback per slot.
+function useLandingSlots() {
+  const { data } = useGetHomepage();
+  const map = new Map((data ?? []).map((s) => [s.slot, s]));
+  const get = (slot: string) => {
+    const s = map.get(slot);
+    return s && s.assigned ? s : null;
+  };
+  return {
+    hero_before: get("hero_before"),
+    hero_after: get("hero_after"),
+    tour: ["tour_1", "tour_2", "tour_3", "tour_4", "tour_5"]
+      .map((s) => get(s))
+      .filter((s): s is NonNullable<ReturnType<typeof get>> => s != null),
+  };
+}
 
 const basePath = import.meta.env.BASE_URL;
 
@@ -105,19 +126,27 @@ function Hero() {
 }
 
 function BeforeAfter() {
+  const { hero_before, hero_after } = useLandingSlots();
+  const items: Array<{ label: string; src: string }> = [
+    {
+      label: "Before",
+      src: hero_before ? (hero_before.beforeUrl ?? beforeKitchen) : beforeKitchen,
+    },
+    {
+      label: "After",
+      src: hero_after ? (hero_after.afterUrl ?? afterKitchen) : afterKitchen,
+    },
+  ];
   return (
     <section className="container mx-auto px-6 pb-24">
       <div className="grid md:grid-cols-2 gap-6 max-w-5xl mx-auto">
-        {[
-          { label: "Before", img: beforeKitchen },
-          { label: "After", img: afterKitchen },
-        ].map((item) => (
+        {items.map((item) => (
           <div
             key={item.label}
             className="relative rounded-2xl overflow-hidden border shadow-sm aspect-[4/3] bg-muted"
           >
             <img
-              src={item.img}
+              src={item.src}
               alt={item.label}
               className="w-full h-full object-cover"
               loading="lazy"
@@ -127,6 +156,66 @@ function BeforeAfter() {
             </div>
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+// Editorial tour section: highlights the level of detail Stagify reaches.
+// Only renders when the admin has assigned at least 3 tour slots — otherwise
+// it would look half-empty on the landing.
+function Tour() {
+  const { tour } = useLandingSlots();
+  if (tour.length < 3) return null;
+  return (
+    <section className="bg-muted/30 py-24">
+      <div className="container mx-auto px-6">
+        <div className="max-w-3xl mx-auto text-center mb-14">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium uppercase tracking-wider mb-4">
+            <Eye className="w-3 h-3" /> Attention to detail
+          </div>
+          <h2 className="font-serif text-4xl md:text-5xl mb-4 leading-tight">
+            Take the tour.
+          </h2>
+          <p className="text-muted-foreground text-base md:text-lg">
+            We sweat the small stuff — the way a throw pillow catches the
+            light, the angle of a chair, the bowl of fruit you didn't ask for
+            but suddenly can't unsee. Every render is photographed-not-rendered
+            on purpose, so a listing scrolls right past the AI radar.
+          </p>
+        </div>
+        <div
+          className={`grid gap-5 max-w-6xl mx-auto ${
+            tour.length === 3
+              ? "grid-cols-1 md:grid-cols-3"
+              : tour.length === 4
+                ? "grid-cols-2 md:grid-cols-4"
+                : "grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
+          }`}
+        >
+          {tour.map((t) => (
+            <figure
+              key={t.slot}
+              className="group relative rounded-2xl overflow-hidden border bg-card shadow-sm"
+            >
+              <div className="aspect-[4/5] bg-muted overflow-hidden">
+                {t.afterUrl && (
+                  <img
+                    src={t.afterUrl}
+                    alt={t.name ?? "Staged room detail"}
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                    loading="lazy"
+                  />
+                )}
+              </div>
+              {t.caption && (
+                <figcaption className="px-4 py-3 text-sm text-muted-foreground border-t bg-background/60 backdrop-blur">
+                  {t.caption}
+                </figcaption>
+              )}
+            </figure>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -507,6 +596,7 @@ export function Landing() {
       <Header />
       <Hero />
       <BeforeAfter />
+      <Tour />
       <HowItWorks />
       <FiveTries />
       <ForWho />

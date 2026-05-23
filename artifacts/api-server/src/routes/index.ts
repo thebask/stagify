@@ -6,6 +6,9 @@ import creditsRouter from "./credits";
 import accountRouter from "./account";
 import adminRouter from "./admin";
 import adminExamplesRouter from "./adminExamples";
+import adminHomepageRouter from "./adminHomepage";
+import adminShareProjectRouter from "./adminShareProject";
+import homepageRouter from "./homepage";
 import { requireAuth } from "../middlewares/requireAuth";
 import { requireAdmin } from "../middlewares/requireAdmin";
 import { userActionRateLimit } from "../middlewares/rateLimit";
@@ -14,6 +17,9 @@ const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(storageRouter);
+// Public landing-page data + image streaming for assigned homepage slots.
+// Mounted unauthenticated on purpose — the landing page is public.
+router.use(homepageRouter);
 router.use(requireAuth, creditsRouter);
 router.use(requireAuth, accountRouter);
 // Scope admin gate to /admin/* only — previously requireAdmin ran on every
@@ -22,6 +28,8 @@ router.use(requireAuth, accountRouter);
 // `email=null`, and requireAdmin then 403'd the admin user too.
 router.use("/admin", requireAuth, requireAdmin, adminRouter);
 router.use("/admin", requireAuth, requireAdmin, adminExamplesRouter);
+router.use("/admin", requireAuth, requireAdmin, adminHomepageRouter);
+router.use("/admin", requireAuth, requireAdmin, adminShareProjectRouter);
 // Apply a per-user rate limit specifically to the improve-notes endpoint.
 // This endpoint is free (no credit charge) but triggers a real multimodal
 // LLM call on every request, making it a target for unbounded AI abuse.

@@ -19,8 +19,11 @@ import {
   useAdminDeleteExample,
   useAdminReorderExamples,
   useAdminListExampleSourcePhotos,
+  useAdminListHomepageSlots,
+  useAdminClearHomepageSlot,
   getAdminListUsersQueryKey,
   getAdminListExamplesQueryKey,
+  getAdminListHomepageSlotsQueryKey,
 } from "@workspace/api-client-react";
 import { AuthImage } from "@/components/auth-image";
 import { useQueryClient } from "@tanstack/react-query";
@@ -67,7 +70,7 @@ type AdminUser = {
 const cents = (c: number) =>
   (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-type Tab = "overview" | "users" | "usage" | "payments" | "examples";
+type Tab = "overview" | "users" | "usage" | "payments" | "examples" | "homepage";
 
 export function Admin() {
   const me = useGetMyCredits();
@@ -113,6 +116,7 @@ export function Admin() {
               ["usage", "Usage"],
               ["payments", "Payments"],
               ["examples", "Examples"],
+              ["homepage", "Homepage"],
             ] as Array<[Tab, string]>
           ).map(([k, label]) => (
             <button
@@ -135,6 +139,7 @@ export function Admin() {
         {tab === "usage" && <UsageTab />}
         {tab === "payments" && <PaymentsTab />}
         {tab === "examples" && <ExamplesTab />}
+        {tab === "homepage" && <HomepageTab />}
       </div>
     </Layout>
   );
@@ -1005,6 +1010,108 @@ function ExamplesTab() {
           }
         />
       )}
+    </div>
+  );
+}
+
+function HomepageTab() {
+  const { data, isLoading } = useAdminListHomepageSlots();
+  const clearMut = useAdminClearHomepageSlot();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: getAdminListHomepageSlotsQueryKey() });
+
+  const handleClear = async (slot: string) => {
+    if (!confirm(`Clear slot "${slot}"?`)) return;
+    try {
+      await clearMut.mutateAsync({ slot });
+      await invalidate();
+      toast({ title: "Slot cleared" });
+    } catch {
+      toast({ variant: "destructive", title: "Could not clear" });
+    }
+  };
+
+  if (isLoading) return <Skeleton className="h-96 w-full" />;
+  const rows = data ?? [];
+
+  const SLOT_LABELS: Record<string, string> = {
+    hero_before: "Hero — Before",
+    hero_after: "Hero — After",
+    tour_1: "Tour 1",
+    tour_2: "Tour 2",
+    tour_3: "Tour 3",
+    tour_4: "Tour 4",
+    tour_5: "Tour 5",
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-medium">Homepage slots</h2>
+        <p className="text-sm text-muted-foreground max-w-2xl">
+          Assign photos from your own projects (use the shield icon next to
+          the trash icon on any photo in a project) to power the public
+          landing page: the big Hero before/after and the Tour section.
+          Hero needs both <em>Before</em> and <em>After</em>. The Tour section
+          shows up only when at least 3 tour slots are assigned.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {rows.map((r) => {
+          const assigned = r.assigned === true;
+          const displayPath =
+            r.ultraPath ?? r.finalPath ?? r.previewPath ?? r.originalPath ?? null;
+          return (
+            <div
+              key={r.slot}
+              className="border rounded-xl overflow-hidden bg-card flex flex-col"
+              data-testid={`homepage-slot-${r.slot}`}
+            >
+              <div className="aspect-[4/3] bg-muted">
+                {assigned && displayPath ? (
+                  <AuthImage
+                    path={displayPath}
+                    alt={r.name ?? r.slot}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+                    Unassigned
+                  </div>
+                )}
+              </div>
+              <div className="p-3 space-y-2">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  {SLOT_LABELS[r.slot] ?? r.slot}
+                </div>
+                <div className="font-medium text-sm truncate" title={r.name ?? ""}>
+                  {assigned ? (r.name ?? "—") : "Empty"}
+                </div>
+                {r.caption && (
+                  <div className="text-xs text-muted-foreground line-clamp-2">
+                    {r.caption}
+                  </div>
+                )}
+                {assigned && (
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleClear(r.slot)}
+                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-destructive/40 text-destructive hover:bg-destructive/10"
+                      data-testid={`btn-clear-slot-${r.slot}`}
+                    >
+                      <Trash2 className="w-3 h-3" /> Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

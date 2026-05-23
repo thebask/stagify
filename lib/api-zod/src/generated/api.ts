@@ -341,6 +341,77 @@ export const AdminDeleteExampleParams = zod.object({
 });
 
 /**
+ * @summary List every homepage slot with its current assignment
+ */
+export const AdminListHomepageSlotsResponseItem = zod.object({
+  slot: zod.string(),
+  assigned: zod.boolean().nullish(),
+  name: zod.string().nullish(),
+  originalPath: zod.string().nullish(),
+  previewPath: zod.string().nullish(),
+  finalPath: zod.string().nullish(),
+  ultraPath: zod.string().nullish(),
+  caption: zod.string().nullish(),
+  sourcePhotoId: zod.number().nullish(),
+  updatedAt: zod.coerce.date().nullish(),
+});
+export const AdminListHomepageSlotsResponse = zod.array(
+  AdminListHomepageSlotsResponseItem,
+);
+
+/**
+ * @summary Assign one of the admin's photos to a homepage slot
+ */
+export const AdminAssignHomepageSlotParams = zod.object({
+  slot: zod.coerce.string(),
+});
+
+export const adminAssignHomepageSlotBodyCaptionMax = 240;
+
+export const AdminAssignHomepageSlotBody = zod.object({
+  photoId: zod.number(),
+  caption: zod.string().max(adminAssignHomepageSlotBodyCaptionMax).optional(),
+});
+
+export const AdminAssignHomepageSlotResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Clear a homepage slot
+ */
+export const AdminClearHomepageSlotParams = zod.object({
+  slot: zod.coerce.string(),
+});
+
+/**
+ * @summary Duplicate a project under another user's account (admin only)
+ */
+export const AdminShareProjectParams = zod.object({
+  jobId: zod.coerce.number(),
+});
+
+export const AdminShareProjectBody = zod.object({
+  targetEmail: zod.string().email(),
+});
+
+/**
+ * @summary Public landing-page data (every slot, with image URLs)
+ */
+export const GetHomepageResponseItem = zod.object({
+  slot: zod.string(),
+  assigned: zod.boolean().optional(),
+  name: zod.string().nullish(),
+  caption: zod.string().nullish(),
+  hasPreview: zod.boolean().nullish(),
+  hasFinal: zod.boolean().nullish(),
+  hasUltra: zod.boolean().nullish(),
+  beforeUrl: zod.string().nullish(),
+  afterUrl: zod.string().nullish(),
+});
+export const GetHomepageResponse = zod.array(GetHomepageResponseItem);
+
+/**
  * @summary Recent purchases (admin only)
  */
 export const AdminListPaymentsResponseItem = zod.object({

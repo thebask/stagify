@@ -280,6 +280,49 @@ export interface AdminReorderExamplesBody {
   orderedIds: number[];
 }
 
+export interface AdminHomepageSlot {
+  slot: string;
+  assigned?: boolean | null;
+  name?: string | null;
+  originalPath?: string | null;
+  previewPath?: string | null;
+  finalPath?: string | null;
+  ultraPath?: string | null;
+  caption?: string | null;
+  sourcePhotoId?: number | null;
+  updatedAt?: string | null;
+}
+
+export interface AdminAssignHomepageSlotBody {
+  photoId: number;
+  /** @maxLength 240 */
+  caption?: string;
+}
+
+export interface AdminShareProjectBody {
+  targetEmail: string;
+}
+
+export interface AdminShareProjectResult {
+  ok: boolean;
+  newJobId: number;
+  targetUserId: string;
+  targetEmail?: string | null;
+  photoCount: number;
+}
+
+export interface HomepageSlotPublic {
+  slot: string;
+  assigned?: boolean;
+  name?: string | null;
+  caption?: string | null;
+  hasPreview?: boolean | null;
+  hasFinal?: boolean | null;
+  hasUltra?: boolean | null;
+  beforeUrl?: string | null;
+  afterUrl?: string | null;
+}
+
 export interface AdminPaymentRow {
   id: number;
   userId: string;
@@ -306,5 +349,9 @@ export type AdminStopImpersonation200 = {
 };
 
 export type AdminReorderExamples200 = {
+  ok: boolean;
+};
+
+export type AdminAssignHomepageSlot200 = {
   ok: boolean;
 };

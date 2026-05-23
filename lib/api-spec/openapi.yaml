@@ -484,6 +484,101 @@ paths:
       responses:
         "204":
           description: Deleted
+  /admin/homepage-slots:
+    get:
+      operationId: adminListHomepageSlots
+      tags: [admin]
+      summary: List every homepage slot with its current assignment
+      responses:
+        "200":
+          description: Slots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminHomepageSlot"
+  /admin/homepage-slots/{slot}:
+    put:
+      operationId: adminAssignHomepageSlot
+      tags: [admin]
+      summary: Assign one of the admin's photos to a homepage slot
+      parameters:
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAssignHomepageSlotBody"
+      responses:
+        "200":
+          description: Assigned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+    delete:
+      operationId: adminClearHomepageSlot
+      tags: [admin]
+      summary: Clear a homepage slot
+      parameters:
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Cleared
+  /admin/jobs/{jobId}/share:
+    post:
+      operationId: adminShareProject
+      tags: [admin]
+      summary: Duplicate a project under another user's account (admin only)
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminShareProjectBody"
+      responses:
+        "201":
+          description: Shared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShareProjectResult"
+        "404":
+          description: Source job or target user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /homepage:
+    get:
+      operationId: getHomepage
+      tags: [public]
+      summary: Public landing-page data (every slot, with image URLs)
+      responses:
+        "200":
+          description: Slots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HomepageSlotPublic"
   /admin/payments:
     get:
       operationId: adminListPayments
@@ -1451,6 +1546,53 @@ components:
         orderedIds:
           type: array
           items: { type: integer }
+    AdminHomepageSlot:
+      type: object
+      required: [slot]
+      properties:
+        slot: { type: string }
+        assigned: { type: boolean, nullable: true }
+        name: { type: string, nullable: true }
+        originalPath: { type: string, nullable: true }
+        previewPath: { type: string, nullable: true }
+        finalPath: { type: string, nullable: true }
+        ultraPath: { type: string, nullable: true }
+        caption: { type: string, nullable: true }
+        sourcePhotoId: { type: integer, nullable: true }
+        updatedAt: { type: string, format: date-time, nullable: true }
+    AdminAssignHomepageSlotBody:
+      type: object
+      required: [photoId]
+      properties:
+        photoId: { type: integer }
+        caption: { type: string, maxLength: 240 }
+    AdminShareProjectBody:
+      type: object
+      required: [targetEmail]
+      properties:
+        targetEmail: { type: string, format: email }
+    AdminShareProjectResult:
+      type: object
+      required: [ok, newJobId, targetUserId, photoCount]
+      properties:
+        ok: { type: boolean }
+        newJobId: { type: integer }
+        targetUserId: { type: string }
+        targetEmail: { type: string, nullable: true }
+        photoCount: { type: integer }
+    HomepageSlotPublic:
+      type: object
+      required: [slot]
+      properties:
+        slot: { type: string }
+        assigned: { type: boolean }
+        name: { type: string, nullable: true }
+        caption: { type: string, nullable: true }
+        hasPreview: { type: boolean, nullable: true }
+        hasFinal: { type: boolean, nullable: true }
+        hasUltra: { type: boolean, nullable: true }
+        beforeUrl: { type: string, nullable: true }
+        afterUrl: { type: string, nullable: true }
     AdminPaymentRow:
       type: object
       required: [id, userId, credits, priceCents, createdAt]
