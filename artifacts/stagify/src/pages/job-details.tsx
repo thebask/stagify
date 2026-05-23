@@ -737,26 +737,141 @@ export function JobDetails() {
 
   const handleAddFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
-    if (files.length === 0) {
-      toast({ variant: "destructive", title: "Unsupported format", description: "Only JPEG/PNG images are supported." });
+
+    const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+    const ACCEPTED_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
+    const HEIC_RE = /\.(heic|heif)$/i;
+    const UPLOAD_CONCURRENCY = 4;
+
+    const raw = Array.from(fileList);
+    const wrongType: string[] = [];
+    const tooBig: string[] = [];
+    const accepted: File[] = [];
+    for (const f of raw) {
+      const isImage = f.type.startsWith("image/") || ACCEPTED_EXT.test(f.name);
+      if (!isImage) {
+        wrongType.push(f.name);
+        continue;
+      }
+      if (f.size > MAX_FILE_SIZE) {
+        tooBig.push(f.name);
+        continue;
+      }
+      accepted.push(f);
+    }
+    if (wrongType.length) {
+      toast({
+        variant: "destructive",
+        title: "Unsupported format",
+        description: `Skipped ${wrongType.length} file(s). Allowed: JPG, PNG, WEBP, HEIC.`,
+      });
+    }
+    if (tooBig.length) {
+      toast({
+        variant: "destructive",
+        title: "Files too large",
+        description: `Skipped ${tooBig.length} file(s) over 25 MB.`,
+      });
+    }
+    if (accepted.length === 0) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
+
+    const hasHeic = accepted.some(
+      (f) => HEIC_RE.test(f.name) || ["image/heic", "image/heif"].includes(f.type),
+    );
+    if (hasHeic) {
+      toast({
+        title: "Converting iPhone photos…",
+        description: "HEIC files are being converted to JPEG.",
+      });
+    }
+
     setUploading(true);
     try {
-      for (const file of files) {
-        const uploaded = await uploadFile(file);
-        await addPhoto.mutateAsync({
-          id: jobId,
-          data: { originalPath: uploaded.objectPath, originalName: file.name },
+      // Convert HEIC in parallel — sequential was the slowest bottleneck
+      // for users dropping 10 iPhone photos at once.
+      const prepared = (
+        await Promise.all(
+          accepted.map(async (f) => {
+            if (!HEIC_RE.test(f.name) && !["image/heic", "image/heif"].includes(f.type)) {
+              return f;
+            }
+            try {
+              const heic2any = (await import("heic2any")).default;
+              const blob = (await heic2any({
+                blob: f,
+                toType: "image/jpeg",
+                quality: 0.92,
+              })) as Blob;
+              const newName = f.name.replace(HEIC_RE, ".jpg");
+              return new File([blob], newName, { type: "image/jpeg" });
+            } catch {
+              toast({
+                variant: "destructive",
+                title: "Conversion failed",
+                description: `Could not process ${f.name}. Please save as JPG and try again.`,
+              });
+              return null;
+            }
+          }),
+        )
+      ).filter((f): f is File => f !== null);
+
+      if (prepared.length === 0) return;
+
+      // Parallel upload with bounded concurrency + per-file try/catch so that
+      // one bad file never silently kills the rest of the batch (which used
+      // to drop e.g. 2 out of 4 photos on a single failure).
+      let cursor = 0;
+      let successCount = 0;
+      const failures: string[] = [];
+
+      const runWorker = async () => {
+        while (cursor < prepared.length) {
+          const file = prepared[cursor++];
+          if (!file) break;
+          try {
+            const uploaded = await uploadFile(file);
+            await addPhoto.mutateAsync({
+              id: jobId,
+              data: { originalPath: uploaded.objectPath, originalName: file.name },
+            });
+            successCount += 1;
+          } catch (e) {
+            const msg =
+              e instanceof Error && e.message ? e.message : "unknown error";
+            failures.push(`${file.name}: ${msg}`);
+          }
+        }
+      };
+
+      await Promise.all(
+        Array.from(
+          { length: Math.min(UPLOAD_CONCURRENCY, prepared.length) },
+          () => runWorker(),
+        ),
+      );
+
+      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
+
+      if (successCount > 0) {
+        toast({
+          title: `${successCount} photo${successCount === 1 ? "" : "s"} added`,
+          description:
+            failures.length > 0
+              ? `${failures.length} failed — try again for those.`
+              : `Click "Analyze and make it better" to process them.`,
         });
       }
-      queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
-      toast({ title: "Photos added", description: `${files.length} photos uploaded. Click "Generate previews" to process them.` });
-    } catch (e) {
-      const description =
-        e instanceof Error && e.message ? e.message : "Upload could not be completed.";
-      toast({ variant: "destructive", title: "Upload error", description });
+      if (failures.length > 0 && successCount === 0) {
+        toast({
+          variant: "destructive",
+          title: "Upload failed",
+          description: failures[0] ?? "Please try again.",
+        });
+      }
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -965,7 +1080,7 @@ export function JobDetails() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/jpeg,image/png"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
             className="hidden"
             onChange={(e) => handleAddFiles(e.target.files)}
           />
@@ -1096,6 +1211,72 @@ export function JobDetails() {
             <XCircle className="w-4 h-4 mr-2" />
             Cancel staging
           </Button>
+        </div>
+      )}
+
+      {canMutatePhotos && job.photos.length > 0 && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => !uploading && fileInputRef.current?.click()}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && !uploading) {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          onDragEnter={(e) => {
+            if (uploading) return;
+            if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+            e.preventDefault();
+            dragDepthRef.current += 1;
+            setIsDragging(true);
+          }}
+          onDragOver={(e) => {
+            if (uploading) return;
+            if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }}
+          onDragLeave={(e) => {
+            if (uploading) return;
+            e.preventDefault();
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) setIsDragging(false);
+          }}
+          onDrop={(e) => {
+            if (uploading) return;
+            e.preventDefault();
+            dragDepthRef.current = 0;
+            setIsDragging(false);
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+              handleAddFiles(e.dataTransfer.files);
+            }
+          }}
+          className={cn(
+            "mb-8 rounded-2xl border-2 border-dashed transition-colors flex items-center justify-center gap-3 py-6 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+            uploading && "opacity-50 cursor-not-allowed",
+            isDragging
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-muted-foreground/30 hover:border-primary/50 hover:bg-primary/5 text-muted-foreground hover:text-primary",
+          )}
+          data-testid="dropzone-top"
+        >
+          {uploading ? (
+            <Loader2 className="w-5 h-5 animate-spin" />
+          ) : (
+            <UploadCloud className="w-5 h-5" />
+          )}
+          <span className="text-sm font-medium">
+            {uploading
+              ? "Uploading…"
+              : isDragging
+              ? "Drop the photos here"
+              : "Drag and drop photos here, or click to choose"}
+          </span>
+          <span className="text-xs text-muted-foreground hidden sm:inline">
+            JPG · PNG · WEBP · HEIC — up to 25 MB
+          </span>
         </div>
       )}
 
