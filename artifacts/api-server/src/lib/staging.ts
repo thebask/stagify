@@ -101,7 +101,7 @@ The source is a phone snapshot and almost always has tilted verticals, a leaning
 SELF-CHECK before finishing: scan the output mentally edge to edge. If any vertical leans or any horizontal slants, redo the rectification. A crooked output is a FAILED output.
 
 OUTPUT SPECIFICATION (target: U.S. real-estate MLS / portal use, Miami-grade quality reference):
-- Render as a JPG-quality photorealistic image, landscape orientation, 3:2 or 4:3 aspect ratio when the source allows, equivalent to a 16–24mm wide-angle architectural lens, with corrected verticals (no fisheye).
+- Render as a JPG-quality photorealistic image, landscape orientation, 16:9 aspect ratio (Zillow / MLS hero crop), equivalent to a 16–24mm wide-angle architectural lens, with corrected verticals (no fisheye). Never produce a vertical/portrait output, even if the source is portrait — compose the landscape frame around the room.
 - Match the look of professional real-estate photography: clean verticals, natural editing, no oversharpening, no plastic textures, no fake bokeh, no obvious AI artifacts. The result should be indistinguishable from a photo by a Miami real-estate photographer.
 - MLS COMPLIANCE (mandatory):
   · No people, no pets, no human silhouettes or reflections.
@@ -421,11 +421,11 @@ export async function downloadObjectToTemp(
   };
 }
 
-// We use gpt-image-2 by default. Tier-aware output sizes:
-//   Preview / HD : 1536x1024 (landscape) or 1024x1536 (portrait)
-//   Ultra        : 3520x2352 (landscape) or 2352x3520 (portrait)
-// We never produce square outputs — if the source is square, we output
-// landscape. After generation we center-crop to a clean 3:2 / 2:3 aspect.
+// We use gpt-image-2 by default. Output is ALWAYS landscape (Zillow / MLS
+// hero crop), regardless of source orientation. Tier-aware output sizes:
+//   Preview / HD : 1536x1024
+//   Ultra        : 3520x2352
+// After generation we center-crop to a clean 16:9.
 type GenSize =
   | "1536x1024"
   | "1024x1536"
@@ -487,22 +487,16 @@ async function rectifyTiltToFile(
 }
 
 async function pickSizeForSource(
-  filePath: string,
+  _filePath: string,
   tier: RenderTier,
 ): Promise<{ size: GenSize; targetRatio: number; orientation: "landscape" | "portrait" }> {
-  // Use auto-orientation so EXIF rotation (common on phone photos) is honored.
-  const meta = await sharp(filePath).rotate().metadata();
-  const w = meta.width ?? 0;
-  const h = meta.height ?? 0;
-  const ratio = w && h ? w / h : 1;
-  // Spec: never produce square. Square input → landscape output.
-  const orientation: "landscape" | "portrait" = ratio < 1 / 1.05 ? "portrait" : "landscape";
-  const targetRatio = orientation === "landscape" ? 3 / 2 : 2 / 3;
-  if (tier === "ultra") {
-    const size: GenSize = orientation === "landscape" ? "3520x2352" : "2352x3520";
-    return { size, targetRatio, orientation };
-  }
-  const size: GenSize = orientation === "landscape" ? "1536x1024" : "1024x1536";
+  // Spec (Zillow / MLS): listing photos are always horizontal. We force
+  // landscape regardless of the source aspect — portrait phone shots are
+  // generated at landscape 3:2 and then center-cropped to a clean 16:9.
+  // This also matches the typical hero crop used by real-estate portals.
+  const orientation = "landscape" as const;
+  const targetRatio = 16 / 9;
+  const size: GenSize = tier === "ultra" ? "3520x2352" : "1536x1024";
   return { size, targetRatio, orientation };
 }
 
