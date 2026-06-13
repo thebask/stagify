@@ -48,6 +48,11 @@ export const photos = pgTable("photos", {
   // finish. Sticky per-photo: set on regenerate, honored on every subsequent
   // preview regen. HD/Ultra inherit the look from the approved preview.
   iphoneStyle: integer("iphone_style").notNull().default(0),
+  // When set, the photo is archived: hidden from the working job view and
+  // skipped by all batch operations (generate previews/finals/ultras,
+  // download all, ready-email counts). NULL = active. The user can restore
+  // it (clears this column) at any time. Archiving never deletes bytes.
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   approved: integer("approved").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

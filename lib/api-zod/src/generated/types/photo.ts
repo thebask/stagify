@@ -28,6 +28,8 @@ export interface Photo {
   userNotes?: string | null;
   /** 1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise. */
   iphoneStyle?: number;
+  /** When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active. */
+  archivedAt?: Date | null;
   approved: number;
   createdAt: Date;
   updatedAt: Date;

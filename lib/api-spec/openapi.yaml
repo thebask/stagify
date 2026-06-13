@@ -830,6 +830,92 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JobWithPhotos"
+  /jobs/{id}/archived:
+    get:
+      operationId: getArchivedPhotos
+      tags: [jobs]
+      summary: List the archived photos for a job (most-recently archived first)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Archived photos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Photo"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /photos/{id}/archive:
+    post:
+      operationId: archivePhoto
+      tags: [jobs]
+      summary: Archive a photo (hide it from the working view; bytes are kept)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job with the photo removed from the active view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Job is currently processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /photos/{id}/unarchive:
+    post:
+      operationId: unarchivePhoto
+      tags: [jobs]
+      summary: Restore an archived photo back into the working view
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job with the photo restored into the active view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobWithPhotos"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Job is currently processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /photos/{id}:
     delete:
       operationId: deletePhoto
@@ -1240,6 +1326,11 @@ components:
         iphoneStyle:
           type: integer
           description: "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise."
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.
         approved:
           type: integer
         createdAt:

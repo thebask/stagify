@@ -3617,6 +3617,261 @@ export const useGenerateJobUltras = <
 };
 
 /**
+ * @summary List the archived photos for a job (most-recently archived first)
+ */
+export const getGetArchivedPhotosUrl = (id: number) => {
+  return `/api/jobs/${id}/archived`;
+};
+
+export const getArchivedPhotos = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Photo[]> => {
+  return customFetch<Photo[]>(getGetArchivedPhotosUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetArchivedPhotosQueryKey = (id: number) => {
+  return [`/api/jobs/${id}/archived`] as const;
+};
+
+export const getGetArchivedPhotosQueryOptions = <
+  TData = Awaited<ReturnType<typeof getArchivedPhotos>>,
+  TError = ErrorType<ErrorEnvelope>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getArchivedPhotos>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetArchivedPhotosQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getArchivedPhotos>>
+  > = ({ signal }) => getArchivedPhotos(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getArchivedPhotos>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetArchivedPhotosQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getArchivedPhotos>>
+>;
+export type GetArchivedPhotosQueryError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary List the archived photos for a job (most-recently archived first)
+ */
+
+export function useGetArchivedPhotos<
+  TData = Awaited<ReturnType<typeof getArchivedPhotos>>,
+  TError = ErrorType<ErrorEnvelope>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getArchivedPhotos>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetArchivedPhotosQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Archive a photo (hide it from the working view; bytes are kept)
+ */
+export const getArchivePhotoUrl = (id: number) => {
+  return `/api/photos/${id}/archive`;
+};
+
+export const archivePhoto = async (
+  id: number,
+  options?: RequestInit,
+): Promise<JobWithPhotos> => {
+  return customFetch<JobWithPhotos>(getArchivePhotoUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getArchivePhotoMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof archivePhoto>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof archivePhoto>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["archivePhoto"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof archivePhoto>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return archivePhoto(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ArchivePhotoMutationResult = NonNullable<
+  Awaited<ReturnType<typeof archivePhoto>>
+>;
+
+export type ArchivePhotoMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Archive a photo (hide it from the working view; bytes are kept)
+ */
+export const useArchivePhoto = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof archivePhoto>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof archivePhoto>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getArchivePhotoMutationOptions(options));
+};
+
+/**
+ * @summary Restore an archived photo back into the working view
+ */
+export const getUnarchivePhotoUrl = (id: number) => {
+  return `/api/photos/${id}/unarchive`;
+};
+
+export const unarchivePhoto = async (
+  id: number,
+  options?: RequestInit,
+): Promise<JobWithPhotos> => {
+  return customFetch<JobWithPhotos>(getUnarchivePhotoUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getUnarchivePhotoMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unarchivePhoto>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unarchivePhoto>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["unarchivePhoto"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof unarchivePhoto>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return unarchivePhoto(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnarchivePhotoMutationResult = NonNullable<
+  Awaited<ReturnType<typeof unarchivePhoto>>
+>;
+
+export type UnarchivePhotoMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Restore an archived photo back into the working view
+ */
+export const useUnarchivePhoto = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unarchivePhoto>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof unarchivePhoto>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getUnarchivePhotoMutationOptions(options));
+};
+
+/**
  * @summary Delete a single photo from a job
  */
 export const getDeletePhotoUrl = (id: number) => {

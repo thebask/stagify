@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, and, inArray, sql } from "drizzle-orm";
+import { eq, desc, and, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import { db, jobs, photos } from "@workspace/db";
 import { CreateJobBody, UpdateJobBody, AddJobPhotoBody, ApprovePhotoBody, UpdatePhotoBody, RestorePhotoPreviewBody, DeletePhotoPreviewVersionBody } from "@workspace/api-zod";
 import { ObjectStorageService } from "../lib/objectStorage";
@@ -41,7 +41,10 @@ async function maybeNotifyJobReady(
   try {
     const [j] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
     if (!j) return;
-    const list = await db.select().from(photos).where(eq(photos.jobId, jobId));
+    const list = await db
+      .select()
+      .from(photos)
+      .where(and(eq(photos.jobId, jobId), isNull(photos.archivedAt)));
     const count =
       status === "previews_ready"
         ? list.filter((p) => p.status === "preview_ready" || p.status === "final_ready").length
@@ -83,10 +86,12 @@ async function loadOwnedJob(id: number, userId: string) {
 async function loadJobWithPhotos(id: number, userId: string) {
   const job = await loadOwnedJob(id, userId);
   if (!job) return null;
+  // Archived photos are hidden from the working view; they are only returned
+  // by GET /jobs/:id/archived.
   const list = await db
     .select()
     .from(photos)
-    .where(eq(photos.jobId, id))
+    .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)))
     .orderBy(photos.id);
   return { ...job, photos: list };
 }
@@ -275,7 +280,12 @@ router.post("/jobs/:id/photos", async (req: Request, res: Response) => {
       userNotes,
     })
     .returning();
-  const count = (await db.select().from(photos).where(eq(photos.jobId, id))).length;
+  const count = (
+    await db
+      .select()
+      .from(photos)
+      .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)))
+  ).length;
   await db
     .update(jobs)
     .set({ photoCount: count, updatedAt: new Date() })
@@ -356,7 +366,10 @@ router.post("/jobs/:id/cancel", async (req: Request, res: Response) => {
     res.status(409).json({ error: "Job is not currently processing" });
     return;
   }
-  const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  const list = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
   const hasFinals = list.some((p) => p.status === "final_ready");
   const hasPreviews = list.some(
     (p) => p.status === "preview_ready" || p.status === "final_ready",
@@ -401,7 +414,10 @@ router.post("/jobs/:id/generate-previews", generationRateLimit, async (req: Requ
     res.status(409).json({ error: "Job already processing" });
     return;
   }
-  const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  const list = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
   if (list.length === 0) {
     res.status(400).json({ error: "No photos in job" });
     return;
@@ -456,6 +472,7 @@ router.post("/jobs/:id/generate-previews", generationRateLimit, async (req: Requ
           processingTier: "preview",
           previewAttemptCount: (p.previewAttemptCount ?? 0) + 1,
         },
+        extraWhereSql: sql`${photos.archivedAt} IS NULL`,
       });
       claimed.push(p.id);
     }
@@ -496,7 +513,10 @@ router.post("/jobs/:id/generate-previews", generationRateLimit, async (req: Requ
       await runWithConcurrency(targets, 3, (p) =>
         processPhotoPreview(p.id, userId),
       );
-      const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
+      const refreshed = await db
+        .select()
+        .from(photos)
+        .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
       const anyReady = refreshed.some(
         (p) => p.status === "preview_ready" || p.status === "final_ready",
       );
@@ -534,7 +554,10 @@ router.post("/jobs/:id/generate-finals", generationRateLimit, async (req: Reques
     res.status(409).json({ error: "Job already processing" });
     return;
   }
-  const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  const list = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
   // Require previewPath: processPhotoHd early-returns without it, which would
   // strand a charged photo until the stuck-job sweep refunds it. Filter here so
   // charge/claim only happens for photos the worker can actually process.
@@ -574,6 +597,7 @@ router.post("/jobs/:id/generate-finals", generationRateLimit, async (req: Reques
         nextStatus: "finalizing",
         claimWhereStatuses: ["preview_ready", "error"],
         extraSet: { processingTier: "hd" },
+        extraWhereSql: sql`${photos.archivedAt} IS NULL`,
       });
       chargedFinal.push(p.id);
     }
@@ -608,7 +632,10 @@ router.post("/jobs/:id/generate-finals", generationRateLimit, async (req: Reques
       await runWithConcurrency(targets, 3, (p) =>
         processPhotoHd(p.id, userId),
       );
-      const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
+      const refreshed = await db
+        .select()
+        .from(photos)
+        .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
       const previewsCount = refreshed.filter((p) => p.status === "preview_ready").length;
       // Failing a batch must never erase valid state. If any photo still has
@@ -652,7 +679,10 @@ router.post("/jobs/:id/generate-ultras", generationRateLimit, async (req: Reques
     res.status(409).json({ error: "Job already processing" });
     return;
   }
-  const list = await db.select().from(photos).where(eq(photos.jobId, id));
+  const list = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
   // Ultra requires an approved staging ref (preview at minimum). HD is
   // preferred but optional.
   const targets = list.filter(
@@ -692,6 +722,7 @@ router.post("/jobs/:id/generate-ultras", generationRateLimit, async (req: Reques
         nextStatus: "finalizing",
         claimWhereStatuses: ["preview_ready", "final_ready", "error"],
         extraSet: { processingTier: "ultra" },
+        extraWhereSql: sql`${photos.archivedAt} IS NULL`,
       });
       chargedUltra.push({
         id: p.id,
@@ -728,7 +759,10 @@ router.post("/jobs/:id/generate-ultras", generationRateLimit, async (req: Reques
       await runWithConcurrency(targets, 3, (p) =>
         processPhotoUltra(p.id, userId),
       );
-      const refreshed = await db.select().from(photos).where(eq(photos.jobId, id));
+      const refreshed = await db
+        .select()
+        .from(photos)
+        .where(and(eq(photos.jobId, id), isNull(photos.archivedAt)));
       const finalsCount = refreshed.filter((p) => p.status === "final_ready").length;
       const previewsCount = refreshed.filter((p) => p.status === "preview_ready").length;
       // Failing a batch must never erase valid state. If any photo still has
@@ -771,12 +805,122 @@ router.delete("/photos/:id", async (req: Request, res: Response) => {
     return;
   }
   await db.delete(photos).where(eq(photos.id, id));
-  const remaining = await db.select().from(photos).where(eq(photos.jobId, photo.jobId));
+  const remaining = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, photo.jobId), isNull(photos.archivedAt)));
   await db
     .update(jobs)
     .set({ photoCount: remaining.length, updatedAt: new Date() })
     .where(eq(jobs.id, photo.jobId));
   res.status(204).end();
+});
+
+// Recompute jobs.photoCount as the number of active (non-archived) photos.
+async function syncActivePhotoCount(jobId: number) {
+  const active = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, jobId), isNull(photos.archivedAt)));
+  await db
+    .update(jobs)
+    .set({ photoCount: active.length, updatedAt: new Date() })
+    .where(eq(jobs.id, jobId));
+}
+
+// Archive a photo: hide it from the working view and skip it in all batch
+// operations. The bytes are never deleted; the user can restore it later.
+router.post("/photos/:id/archive", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const owned = await loadOwnedPhoto(id, req.userId!);
+  if (!owned) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const { photo, job } = owned;
+  if (job.status === "analyzing" || job.status === "finalizing") {
+    res.status(409).json({ error: "Job is currently processing" });
+    return;
+  }
+  // Single-photo HD/Ultra/preview flows do NOT flip job.status, so also block
+  // archiving a photo that is itself mid-pipeline — otherwise the worker would
+  // keep running on an archived (and uncancellable) photo.
+  if (photo.status === "analyzing" || photo.status === "finalizing") {
+    res.status(409).json({ error: "Photo is currently being generated" });
+    return;
+  }
+  if (!photo.archivedAt) {
+    // Atomic CAS: only archive if the photo is still NOT mid-pipeline. This
+    // closes the TOCTOU window where a concurrent per-photo generation claims
+    // the photo (status -> analyzing/finalizing) between the read above and
+    // this write.
+    const claimed = await db
+      .update(photos)
+      .set({ archivedAt: new Date(), updatedAt: new Date() })
+      .where(
+        sql`${photos.id} = ${id} AND ${photos.archivedAt} IS NULL AND ${photos.status} NOT IN ('analyzing','finalizing')`,
+      )
+      .returning({ id: photos.id });
+    if (claimed.length === 0) {
+      res.status(409).json({ error: "Photo is currently being generated" });
+      return;
+    }
+    await syncActivePhotoCount(photo.jobId);
+  }
+  const refreshed = await loadJobWithPhotos(photo.jobId, req.userId!);
+  res.json(refreshed);
+});
+
+// Restore an archived photo back into the working view.
+router.post("/photos/:id/unarchive", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const owned = await loadOwnedPhoto(id, req.userId!);
+  if (!owned) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const { photo, job } = owned;
+  if (job.status === "analyzing" || job.status === "finalizing") {
+    res.status(409).json({ error: "Job is currently processing" });
+    return;
+  }
+  if (photo.archivedAt) {
+    await db
+      .update(photos)
+      .set({ archivedAt: null, updatedAt: new Date() })
+      .where(eq(photos.id, id));
+    await syncActivePhotoCount(photo.jobId);
+  }
+  const refreshed = await loadJobWithPhotos(photo.jobId, req.userId!);
+  res.json(refreshed);
+});
+
+// List the archived photos for a job (most-recently archived first).
+router.get("/jobs/:id/archived", async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const job = await loadOwnedJob(id, req.userId!);
+  if (!job) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const list = await db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.jobId, id), isNotNull(photos.archivedAt)))
+    .orderBy(desc(photos.archivedAt));
+  res.json(list);
 });
 
 router.patch("/photos/:id", async (req: Request, res: Response) => {
@@ -892,6 +1036,10 @@ router.post(
       res.status(409).json({ error: "Job is currently processing" });
       return;
     }
+    if (p.archivedAt) {
+      res.status(409).json({ error: "Photo is archived; restore it first" });
+      return;
+    }
 
     // Charge + atomic claim in a single transaction. If another request
     // already claimed the photo, the whole tx rolls back — no charge.
@@ -933,6 +1081,7 @@ router.post(
             ? { iphoneStyle: iphoneStyle ? 1 : 0 }
             : {}),
         },
+        extraWhereSql: sql`${photos.archivedAt} IS NULL`,
       });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
@@ -958,7 +1107,7 @@ router.post(
         const refreshed = await db
           .select()
           .from(photos)
-          .where(eq(photos.jobId, p.jobId));
+          .where(and(eq(photos.jobId, p.jobId), isNull(photos.archivedAt)));
         const anyAnalyzing = refreshed.some(
           (ph) => ph.status === "analyzing" || ph.status === "uploaded",
         );
@@ -1008,6 +1157,10 @@ router.post(
       res.status(409).json({ error: "Job is currently processing" });
       return;
     }
+    if (p.archivedAt) {
+      res.status(409).json({ error: "Photo is archived; restore it first" });
+      return;
+    }
     if (p.approved !== 1 || !p.previewPath) {
       res
         .status(400)
@@ -1029,7 +1182,7 @@ router.post(
         nextStatus: "finalizing",
         claimWhereStatuses: ["preview_ready", "error"],
         extraSet: { processingTier: "hd" },
-        extraWhereSql: sql`${photos.finalPath} IS NULL`,
+        extraWhereSql: sql`${photos.finalPath} IS NULL AND ${photos.archivedAt} IS NULL`,
       });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
@@ -1055,7 +1208,7 @@ router.post(
         const refreshed = await db
           .select()
           .from(photos)
-          .where(eq(photos.jobId, p.jobId));
+          .where(and(eq(photos.jobId, p.jobId), isNull(photos.archivedAt)));
         const stillProcessing = refreshed.some(
           (ph) => ph.status === "finalizing" || ph.status === "analyzing",
         );
@@ -1105,6 +1258,10 @@ router.post(
       res.status(409).json({ error: "Job is currently processing" });
       return;
     }
+    if (p.archivedAt) {
+      res.status(409).json({ error: "Photo is archived; restore it first" });
+      return;
+    }
     if (p.approved !== 1 || !p.previewPath) {
       res
         .status(400)
@@ -1126,7 +1283,7 @@ router.post(
         nextStatus: "finalizing",
         claimWhereStatuses: ["preview_ready", "final_ready", "error"],
         extraSet: { processingTier: "ultra" },
-        extraWhereSql: sql`${photos.ultraPath} IS NULL`,
+        extraWhereSql: sql`${photos.ultraPath} IS NULL AND ${photos.archivedAt} IS NULL`,
       });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
@@ -1148,7 +1305,7 @@ router.post(
         const refreshed = await db
           .select()
           .from(photos)
-          .where(eq(photos.jobId, p.jobId));
+          .where(and(eq(photos.jobId, p.jobId), isNull(photos.archivedAt)));
         const stillProcessing = refreshed.some(
           (ph) => ph.status === "finalizing" || ph.status === "analyzing",
         );
@@ -1199,6 +1356,10 @@ router.post(
       res.status(409).json({ error: "Job is currently processing" });
       return;
     }
+    if (p.archivedAt) {
+      res.status(409).json({ error: "Photo is archived; restore it first" });
+      return;
+    }
     if (p.status !== "uploaded" && p.status !== "error") {
       res.status(400).json({ error: "Photo already has a preview" });
       return;
@@ -1218,6 +1379,7 @@ router.post(
           processingTier: "preview",
           previewAttemptCount: (p.previewAttemptCount ?? 0) + 1,
         },
+        extraWhereSql: sql`${photos.archivedAt} IS NULL`,
       });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
@@ -1244,7 +1406,7 @@ router.post(
         const refreshed = await db
           .select()
           .from(photos)
-          .where(eq(photos.jobId, p.jobId));
+          .where(and(eq(photos.jobId, p.jobId), isNull(photos.archivedAt)));
         const stillProcessing = refreshed.some(
           (ph) => ph.status === "analyzing" || ph.status === "finalizing",
         );

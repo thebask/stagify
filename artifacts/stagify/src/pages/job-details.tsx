@@ -12,6 +12,9 @@ import {
   useRegeneratePhotoPreview,
   useRestorePhotoPreview,
   useDeletePhoto,
+  useArchivePhoto,
+  useUnarchivePhoto,
+  useGetArchivedPhotos,
   useUpdateJob,
   useRetryFailedPhotos,
   useGetMyCredits,
@@ -24,6 +27,7 @@ import {
   useAdminShareProject,
   useAdminListUsers,
   getGetJobQueryKey,
+  getGetArchivedPhotosQueryKey,
 } from "@workspace/api-client-react";
 import {
   DropdownMenu,
@@ -39,7 +43,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2, Smartphone } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2, Smartphone, Archive, ArchiveRestore } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -294,6 +298,13 @@ export function JobDetails() {
     }
   });
 
+  const { data: archivedPhotos } = useGetArchivedPhotos(jobId, {
+    query: {
+      enabled: !!jobId,
+      queryKey: getGetArchivedPhotosQueryKey(jobId),
+    },
+  });
+
   const generatePreviews = useGenerateJobPreviews();
   const generatePhotoPreview = useGeneratePhotoPreview();
   const generatePhotoFinal = useGeneratePhotoFinal();
@@ -303,6 +314,8 @@ export function JobDetails() {
   const restorePreview = useRestorePhotoPreview();
   const deletePreviewVersion = useDeletePhotoPreviewVersion();
   const deletePhoto = useDeletePhoto();
+  const archivePhoto = useArchivePhoto();
+  const unarchivePhoto = useUnarchivePhoto();
   const addPhoto = useAddJobPhoto();
   const cancelJob = useCancelJob();
   const retryFailed = useRetryFailedPhotos();
@@ -735,6 +748,32 @@ export function JobDetails() {
       toast({ title: "Photo deleted" });
     } catch (e) {
       toast({ variant: "destructive", title: "Error", description: "Could not delete the photo. The project might be processing." });
+    }
+  };
+
+  const handleArchivePhoto = async (photoId: number) => {
+    try {
+      await archivePhoto.mutateAsync({ id: photoId });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) }),
+        queryClient.invalidateQueries({ queryKey: getGetArchivedPhotosQueryKey(jobId) }),
+      ]);
+      toast({ title: "Photo archived" });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error", description: "Could not archive the photo. The project might be processing." });
+    }
+  };
+
+  const handleUnarchivePhoto = async (photoId: number) => {
+    try {
+      await unarchivePhoto.mutateAsync({ id: photoId });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) }),
+        queryClient.invalidateQueries({ queryKey: getGetArchivedPhotosQueryKey(jobId) }),
+      ]);
+      toast({ title: "Photo restored" });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error", description: "Could not restore the photo. The project might be processing." });
     }
   };
 
@@ -1453,6 +1492,18 @@ export function JobDetails() {
                   {canEditPhoto && (
                     <button
                       type="button"
+                      onClick={() => handleArchivePhoto(photo.id)}
+                      disabled={archivePhoto.isPending}
+                      className="text-muted-foreground hover:text-primary p-2 rounded-md transition-colors disabled:opacity-50"
+                      title="Archive photo (move it out of the way; you can restore it later)"
+                      data-testid={`btn-archive-photo-${photo.id}`}
+                    >
+                      <Archive className="w-4 h-4" />
+                    </button>
+                  )}
+                  {canEditPhoto && (
+                    <button
+                      type="button"
                       onClick={() => handleDeletePhoto(photo.id)}
                       disabled={deletePhoto.isPending}
                       className="text-muted-foreground hover:text-destructive p-2 rounded-md transition-colors disabled:opacity-50"
@@ -1863,6 +1914,61 @@ export function JobDetails() {
             </>
           );
         })()}
+
+        {Array.isArray(archivedPhotos) && archivedPhotos.length > 0 && (
+          <details className="group rounded-2xl border bg-muted/20 overflow-hidden" data-testid="archived-photos-section">
+            <summary className="cursor-pointer list-none px-6 py-4 flex items-center justify-between hover:bg-muted/40 transition-colors">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary">
+                  <Archive className="w-4 h-4" />
+                </span>
+                <div>
+                  <p className="font-serif text-lg text-foreground">
+                    {archivedPhotos.length} archived photo{archivedPhotos.length === 1 ? "" : "s"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Archived photos are hidden from your project and skipped when staging. Restore one to bring it back.
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-muted-foreground transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="border-t bg-background/50 p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+              {archivedPhotos.map((p) => {
+                const thumb = p.finalPath ?? p.previewPath ?? p.originalPath;
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border bg-card overflow-hidden flex flex-col"
+                    data-testid={`archived-photo-${p.id}`}
+                  >
+                    <div className="aspect-[3/2] bg-muted">
+                      <AuthImage path={thumb} alt={p.originalName} className="w-full h-full object-cover" />
+                    </div>
+                    <div className="p-3 flex flex-col gap-2">
+                      <p className="text-xs text-muted-foreground truncate" title={p.originalName}>
+                        {p.originalName}
+                      </p>
+                      {canMutatePhotos && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleUnarchivePhoto(p.id)}
+                          disabled={unarchivePhoto.isPending}
+                          className="w-full"
+                          data-testid={`btn-unarchive-photo-${p.id}`}
+                        >
+                          <ArchiveRestore className="w-4 h-4 mr-2" />
+                          Restore
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        )}
 
         {canMutatePhotos &&
           job.photos.some((p) => p.status === "uploaded" || p.status === "error") && (

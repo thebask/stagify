@@ -1,0 +1,1 @@
+- [Photo state flags & claim-time races](photo-state-flags-claim-races.md) — adding a per-photo "exclude from processing" flag (archivedAt) needs claim-time + atomic-CAS guards; per-photo flows don't flip job.status.

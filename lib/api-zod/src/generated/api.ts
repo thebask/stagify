@@ -540,6 +540,12 @@ export const GetJobResponse = zod.object({
         .describe(
           "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
         ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -669,6 +675,12 @@ export const CancelJobResponse = zod.object({
         .describe(
           "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
         ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -739,6 +751,12 @@ export const GenerateJobPreviewsResponse = zod.object({
         .optional()
         .describe(
           "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
         ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
@@ -811,6 +829,12 @@ export const GenerateJobFinalsResponse = zod.object({
         .describe(
           "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
         ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -881,6 +905,234 @@ export const GenerateJobUltrasResponse = zod.object({
         .optional()
         .describe(
           "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+        ),
+      approved: zod.number(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary List the archived photos for a job (most-recently archived first)
+ */
+export const GetArchivedPhotosParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetArchivedPhotosResponseItem = zod.object({
+  id: zod.number(),
+  jobId: zod.number(),
+  originalPath: zod.string(),
+  originalName: zod.string(),
+  previewPath: zod.string().nullish(),
+  previousPreviews: zod
+    .array(zod.string())
+    .optional()
+    .describe(
+      "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+    ),
+  finalPath: zod
+    .string()
+    .nullish()
+    .describe(
+      "HD render path (gpt-image-2 high quality, 1536x1024 or 1024x1536).",
+    ),
+  ultraPath: zod
+    .string()
+    .nullish()
+    .describe(
+      "Ultra render path (gpt-image-2 high quality, 3520x2352 or 2352x3520).",
+    ),
+  processingTier: zod
+    .string()
+    .nullish()
+    .describe(
+      "Tier currently being generated while status='finalizing': 'hd' | 'ultra'. NULL otherwise.",
+    ),
+  status: zod
+    .string()
+    .describe(
+      "uploaded | analyzing | preview_ready | finalizing | final_ready | error. 'final_ready' covers both HD and Ultra — use finalPath\/ultraPath to know which tiers are available.",
+    ),
+  errorMessage: zod.string().nullish(),
+  prompt: zod.string().nullish(),
+  userNotes: zod
+    .string()
+    .nullish()
+    .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+    ),
+  approved: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const GetArchivedPhotosResponse = zod.array(
+  GetArchivedPhotosResponseItem,
+);
+
+/**
+ * @summary Archive a photo (hide it from the working view; bytes are kept)
+ */
+export const ArchivePhotoParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ArchivePhotoResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  status: zod.string(),
+  photoCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  photos: zod.array(
+    zod.object({
+      id: zod.number(),
+      jobId: zod.number(),
+      originalPath: zod.string(),
+      originalName: zod.string(),
+      previewPath: zod.string().nullish(),
+      previousPreviews: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+        ),
+      finalPath: zod
+        .string()
+        .nullish()
+        .describe(
+          "HD render path (gpt-image-2 high quality, 1536x1024 or 1024x1536).",
+        ),
+      ultraPath: zod
+        .string()
+        .nullish()
+        .describe(
+          "Ultra render path (gpt-image-2 high quality, 3520x2352 or 2352x3520).",
+        ),
+      processingTier: zod
+        .string()
+        .nullish()
+        .describe(
+          "Tier currently being generated while status='finalizing': 'hd' | 'ultra'. NULL otherwise.",
+        ),
+      status: zod
+        .string()
+        .describe(
+          "uploaded | analyzing | preview_ready | finalizing | final_ready | error. 'final_ready' covers both HD and Ultra — use finalPath\/ultraPath to know which tiers are available.",
+        ),
+      errorMessage: zod.string().nullish(),
+      prompt: zod.string().nullish(),
+      userNotes: zod
+        .string()
+        .nullish()
+        .describe(
+          "Optional user-provided instructions appended to the AI prompt",
+        ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+        ),
+      approved: zod.number(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Restore an archived photo back into the working view
+ */
+export const UnarchivePhotoParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UnarchivePhotoResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  status: zod.string(),
+  photoCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  photos: zod.array(
+    zod.object({
+      id: zod.number(),
+      jobId: zod.number(),
+      originalPath: zod.string(),
+      originalName: zod.string(),
+      previewPath: zod.string().nullish(),
+      previousPreviews: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Object paths of prior preview versions, oldest to newest. Captured when the user regenerates a preview.",
+        ),
+      finalPath: zod
+        .string()
+        .nullish()
+        .describe(
+          "HD render path (gpt-image-2 high quality, 1536x1024 or 1024x1536).",
+        ),
+      ultraPath: zod
+        .string()
+        .nullish()
+        .describe(
+          "Ultra render path (gpt-image-2 high quality, 3520x2352 or 2352x3520).",
+        ),
+      processingTier: zod
+        .string()
+        .nullish()
+        .describe(
+          "Tier currently being generated while status='finalizing': 'hd' | 'ultra'. NULL otherwise.",
+        ),
+      status: zod
+        .string()
+        .describe(
+          "uploaded | analyzing | preview_ready | finalizing | final_ready | error. 'final_ready' covers both HD and Ultra — use finalPath\/ultraPath to know which tiers are available.",
+        ),
+      errorMessage: zod.string().nullish(),
+      prompt: zod.string().nullish(),
+      userNotes: zod
+        .string()
+        .nullish()
+        .describe(
+          "Optional user-provided instructions appended to the AI prompt",
+        ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
+      archivedAt: zod.coerce
+        .date()
+        .nullish()
+        .describe(
+          "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
         ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
@@ -955,6 +1207,12 @@ export const UpdatePhotoResponse = zod.object({
     .optional()
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
     ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
@@ -1032,6 +1290,12 @@ export const GeneratePhotoPreviewResponse = zod.object({
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
     ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1094,6 +1358,12 @@ export const ApprovePhotoResponse = zod.object({
     .optional()
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
     ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
@@ -1163,6 +1433,12 @@ export const RegeneratePhotoPreviewResponse = zod.object({
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
     ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1222,6 +1498,12 @@ export const GeneratePhotoFinalResponse = zod.object({
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
     ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1280,6 +1562,12 @@ export const GeneratePhotoUltraResponse = zod.object({
     .optional()
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
     ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
@@ -1349,6 +1637,12 @@ export const RestorePhotoPreviewResponse = zod.object({
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
     ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1416,6 +1710,12 @@ export const DeletePhotoPreviewVersionResponse = zod.object({
     .optional()
     .describe(
       "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
+  archivedAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "When set, the photo is archived (hidden from the working view and skipped by batch operations). NULL means active.",
     ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
