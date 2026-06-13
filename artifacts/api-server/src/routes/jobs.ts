@@ -841,14 +841,14 @@ router.post("/photos/:id/archive", async (req: Request, res: Response) => {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  const { photo, job } = owned;
-  if (job.status === "analyzing" || job.status === "finalizing") {
-    res.status(409).json({ error: "Job is currently processing" });
-    return;
-  }
-  // Single-photo HD/Ultra/preview flows do NOT flip job.status, so also block
-  // archiving a photo that is itself mid-pipeline — otherwise the worker would
-  // keep running on an archived (and uncancellable) photo.
+  const { photo } = owned;
+  // Archiving is allowed even while OTHER photos in the same job are being
+  // generated (batch in progress). We only refuse to archive a photo that is
+  // ITSELF mid-pipeline — otherwise the running worker would keep processing an
+  // archived (and uncancellable) photo. Safety against the batch-claim race is
+  // guaranteed by the atomic CAS below plus the `archivedAt IS NULL` condition
+  // on every credit-charging claim site, which make archive and claim mutually
+  // exclusive at the row level.
   if (photo.status === "analyzing" || photo.status === "finalizing") {
     res.status(409).json({ error: "Photo is currently being generated" });
     return;
@@ -887,11 +887,10 @@ router.post("/photos/:id/unarchive", async (req: Request, res: Response) => {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  const { photo, job } = owned;
-  if (job.status === "analyzing" || job.status === "finalizing") {
-    res.status(409).json({ error: "Job is currently processing" });
-    return;
-  }
+  const { photo } = owned;
+  // Restoring a photo never collides with an in-flight batch: a batch's target
+  // list is read at start, so an unarchived photo is simply not part of any
+  // running batch. No job-level guard needed.
   if (photo.archivedAt) {
     await db
       .update(photos)
