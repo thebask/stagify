@@ -39,7 +39,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2 } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2, Smartphone } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -691,10 +691,13 @@ export function JobDetails() {
     });
   };
 
-  const handleRegenerate = (photoId: number) => {
+  const handleRegenerate = (photoId: number, iphoneStyle?: boolean) => {
     enqueueRender(photoId, "Regenerate", async () => {
       try {
-        await regeneratePreview.mutateAsync({ id: photoId });
+        await regeneratePreview.mutateAsync({
+          id: photoId,
+          data: iphoneStyle === undefined ? {} : { iphoneStyle },
+        });
         queryClient.invalidateQueries({ queryKey: getGetJobQueryKey(jobId) });
       } catch (e) {
         toast({ variant: "destructive", title: "Error", description: "Could not regenerate." });
@@ -1752,6 +1755,29 @@ export function JobDetails() {
                         </Button>
                         <span className="text-[10px] text-muted-foreground pl-1">
                           Don't like it? Regenerate
+                        </span>
+                      </div>
+                      <div className="flex flex-col items-start gap-0.5">
+                        <Button
+                          variant={photo.iphoneStyle === 1 ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => handleRegenerate(photo.id, photo.iphoneStyle !== 1)}
+                          disabled={regeneratePreview.isPending}
+                          className={cn(
+                            "transition-all",
+                            photo.iphoneStyle === 1
+                              ? "bg-slate-800 hover:bg-slate-900 text-white shadow-sm"
+                              : "",
+                          )}
+                          data-testid={`btn-iphone-${photo.id}`}
+                        >
+                          <Smartphone className="w-4 h-4 mr-2" />
+                          {photo.iphoneStyle === 1 ? "iPhone look: on" : "Shot on iPhone"}
+                        </Button>
+                        <span className="text-[10px] text-muted-foreground pl-1">
+                          {photo.iphoneStyle === 1
+                            ? "Tap to switch back to editorial"
+                            : "More realistic, phone-photo look"}
                         </span>
                       </div>
                       {photo.approved === 1 && !photo.finalPath && (

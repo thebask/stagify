@@ -992,6 +992,19 @@ paths:
           required: true
           schema:
             type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                iphoneStyle:
+                  type: boolean
+                  description: >-
+                    When true, render the preview to look like an authentic
+                    photo shot on an iPhone instead of the editorial finish.
+                    The choice is sticky on the photo for future regenerations.
       responses:
         "200":
           description: Updated photo
@@ -1224,6 +1237,9 @@ components:
           type: string
           nullable: true
           description: Optional user-provided instructions appended to the AI prompt
+        iphoneStyle:
+          type: integer
+          description: "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise."
         approved:
           type: integer
         createdAt:

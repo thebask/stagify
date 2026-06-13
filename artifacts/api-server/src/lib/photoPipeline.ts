@@ -99,6 +99,7 @@ export async function processPhotoPreview(
           `);
         },
       },
+      p.iphoneStyle === 1,
     );
     if (await isPhotoCancelled(photoId)) {
       await refundPreview(`refund_preview_cancelled_post:${photoId}`);

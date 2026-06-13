@@ -56,6 +56,7 @@ import type {
   JobWithPhotos,
   ListCreditTransactionsParams,
   Photo,
+  RegeneratePhotoPreviewBody,
   RestorePreviewBody,
   RetryResult,
   UpdateJobBody,
@@ -4053,11 +4054,14 @@ export const getRegeneratePhotoPreviewUrl = (id: number) => {
 
 export const regeneratePhotoPreview = async (
   id: number,
+  regeneratePhotoPreviewBody?: RegeneratePhotoPreviewBody,
   options?: RequestInit,
 ): Promise<Photo> => {
   return customFetch<Photo>(getRegeneratePhotoPreviewUrl(id), {
     ...options,
     method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(regeneratePhotoPreviewBody),
   });
 };
 
@@ -4068,14 +4072,14 @@ export const getRegeneratePhotoPreviewMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof regeneratePhotoPreview>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<RegeneratePhotoPreviewBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof regeneratePhotoPreview>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<RegeneratePhotoPreviewBody> },
   TContext
 > => {
   const mutationKey = ["regeneratePhotoPreview"];
@@ -4089,11 +4093,11 @@ export const getRegeneratePhotoPreviewMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof regeneratePhotoPreview>>,
-    { id: number }
+    { id: number; data: BodyType<RegeneratePhotoPreviewBody> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return regeneratePhotoPreview(id, requestOptions);
+    return regeneratePhotoPreview(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -4102,7 +4106,8 @@ export const getRegeneratePhotoPreviewMutationOptions = <
 export type RegeneratePhotoPreviewMutationResult = NonNullable<
   Awaited<ReturnType<typeof regeneratePhotoPreview>>
 >;
-
+export type RegeneratePhotoPreviewMutationBody =
+  BodyType<RegeneratePhotoPreviewBody>;
 export type RegeneratePhotoPreviewMutationError = ErrorType<unknown>;
 
 /**
@@ -4115,14 +4120,14 @@ export const useRegeneratePhotoPreview = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof regeneratePhotoPreview>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<RegeneratePhotoPreviewBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof regeneratePhotoPreview>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<RegeneratePhotoPreviewBody> },
   TContext
 > => {
   return useMutation(getRegeneratePhotoPreviewMutationOptions(options));

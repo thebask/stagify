@@ -26,6 +26,8 @@ export interface Photo {
   prompt?: string | null;
   /** Optional user-provided instructions appended to the AI prompt */
   userNotes?: string | null;
+  /** 1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise. */
+  iphoneStyle?: number;
   approved: number;
   createdAt: Date;
   updatedAt: Date;

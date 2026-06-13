@@ -534,6 +534,12 @@ export const GetJobResponse = zod.object({
         .describe(
           "Optional user-provided instructions appended to the AI prompt",
         ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -657,6 +663,12 @@ export const CancelJobResponse = zod.object({
         .describe(
           "Optional user-provided instructions appended to the AI prompt",
         ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -721,6 +733,12 @@ export const GenerateJobPreviewsResponse = zod.object({
         .nullish()
         .describe(
           "Optional user-provided instructions appended to the AI prompt",
+        ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
         ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
@@ -787,6 +805,12 @@ export const GenerateJobFinalsResponse = zod.object({
         .describe(
           "Optional user-provided instructions appended to the AI prompt",
         ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+        ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
       updatedAt: zod.coerce.date(),
@@ -851,6 +875,12 @@ export const GenerateJobUltrasResponse = zod.object({
         .nullish()
         .describe(
           "Optional user-provided instructions appended to the AI prompt",
+        ),
+      iphoneStyle: zod
+        .number()
+        .optional()
+        .describe(
+          "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
         ),
       approved: zod.number(),
       createdAt: zod.coerce.date(),
@@ -920,6 +950,12 @@ export const UpdatePhotoResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -990,6 +1026,12 @@ export const GeneratePhotoPreviewResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1047,6 +1089,12 @@ export const ApprovePhotoResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1057,6 +1105,15 @@ export const ApprovePhotoResponse = zod.object({
  */
 export const RegeneratePhotoPreviewParams = zod.object({
   id: zod.coerce.number(),
+});
+
+export const RegeneratePhotoPreviewBody = zod.object({
+  iphoneStyle: zod
+    .boolean()
+    .optional()
+    .describe(
+      "When true, render the preview to look like an authentic photo shot on an iPhone instead of the editorial finish. The choice is sticky on the photo for future regenerations.",
+    ),
 });
 
 export const RegeneratePhotoPreviewResponse = zod.object({
@@ -1100,6 +1157,12 @@ export const RegeneratePhotoPreviewResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1153,6 +1216,12 @@ export const GeneratePhotoFinalResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1206,6 +1275,12 @@ export const GeneratePhotoUltraResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1268,6 +1343,12 @@ export const RestorePhotoPreviewResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -1330,6 +1411,12 @@ export const DeletePhotoPreviewVersionResponse = zod.object({
     .string()
     .nullish()
     .describe("Optional user-provided instructions appended to the AI prompt"),
+  iphoneStyle: zod
+    .number()
+    .optional()
+    .describe(
+      "1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise.",
+    ),
   approved: zod.number(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),

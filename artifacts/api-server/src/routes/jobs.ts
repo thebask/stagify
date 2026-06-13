@@ -874,6 +874,10 @@ router.post(
       return;
     }
     const userId = req.userId!;
+    // Optional body flag: render this preview to look like an authentic iPhone
+    // photo instead of the editorial finish. Sticky per-photo once set.
+    const iphoneStyle =
+      typeof req.body?.iphoneStyle === "boolean" ? req.body.iphoneStyle : undefined;
     const owned = await loadOwnedPhoto(id, userId);
     if (!owned) {
       res.status(404).json({ error: "Not found" });
@@ -923,6 +927,11 @@ router.post(
           previousPreviews: nextHistory,
           processingTier: shouldCharge ? "preview" : "preview_free",
           previewAttemptCount: prevAttemptCount + 1,
+          // Persist the iPhone-look choice only when the caller explicitly
+          // sent it; otherwise keep whatever the photo already had (sticky).
+          ...(iphoneStyle !== undefined
+            ? { iphoneStyle: iphoneStyle ? 1 : 0 }
+            : {}),
         },
       });
     } catch (err) {

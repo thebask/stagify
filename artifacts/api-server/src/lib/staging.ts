@@ -198,6 +198,7 @@ export function buildPrompt(
   v: VisionAnalysis,
   userNotes?: string | null,
   committedAccents?: string[] | "none" | null,
+  iphoneStyle?: boolean,
 ): string {
   const transformLine = `Transform this ${v.roomType} into a clean, high-end editorial interior design photograph, while keeping the architecture (${v.architecture}) UNCHANGED, the position AND exact appearance of fixed elements (${v.fixedElements.join(", ") || "none"}) UNCHANGED, and the position AND exact appearance of: ${v.furnitureToKeep.join(", ") || "the existing furniture"}, ALL unchanged. Do not redesign, restyle, reshape, or substitute any of the listed furniture: keep the same silhouette, same color, same material, same proportions, same number of components (legs, drawers, shelves, panels).`;
 
@@ -285,6 +286,16 @@ Final consistency check before producing the image: every wall opening, every pi
     ? `FINAL USER-OVERRIDE CHECK before emitting the image: re-read the user instruction («${trimmedNotes}») and verify that the specific element it refers to is in the output exactly as in the source photo. If it is not, fix it before outputting.`
     : "";
 
+  // "Shot on iPhone" realism override. When the user asks for a more credible,
+  // less polished look, we steer the final rendering away from the glossy
+  // editorial/magazine finish toward an authentic real-estate-agent phone
+  // snapshot: the iPhone computational-photography look. This is applied LAST
+  // so it overrides the "editorial magazine polish" instructions above, while
+  // every architectural/preservation/staging rule still holds.
+  const iphoneStyleLine = iphoneStyle
+    ? `OUTPUT LOOK OVERRIDE — "SHOT ON IPHONE" (apply this on TOP of everything above; it overrides the magazine/editorial polish wording, but NOT the architecture, preservation, staging-accent, perspective, or MLS-compliance rules). The final image must look like an authentic photo casually taken by a real-estate agent with a recent iPhone, NOT like a professional studio render. Reproduce the natural iPhone computational-photography look: the slightly wide iPhone main-camera field of view, true-to-life (not exaggerated) HDR with recovered but natural shadow/highlight detail, realistic and slightly cool-neutral white balance, natural smartphone sharpening, faint sensor noise/grain in shadows, true-to-life depth (everything in focus, NO fake background blur/bokeh), and ordinary indoor available light rather than a perfectly lit photo set. Keep it clean and well-exposed — a GOOD iPhone photo, not a bad one — but it must read as a real phone snapshot: no flawless studio lighting, no glossy CGI surfaces, no over-saturation, no plastic textures, no "too perfect" look. The viewer should believe a person stood in the room and tapped the shutter on their iPhone.`
+    : "";
+
   return [
     FIXED_PREAMBLE,
     userNotesTopLine,
@@ -297,6 +308,7 @@ Final consistency check before producing the image: every wall opening, every pi
     stagingLine,
     lightingLine,
     finalLine,
+    iphoneStyleLine,
     userNotesFinalCheckLine,
   ]
     .filter(Boolean)
@@ -737,6 +749,7 @@ export async function runPreviewPipeline(
   originalObjectPath: string,
   userNotes?: string | null,
   hooks?: PreviewPipelineHooks,
+  iphoneStyle?: boolean,
 ): Promise<{
   vision: VisionAnalysis;
   prompt: string;
@@ -790,7 +803,7 @@ export async function runPreviewPipeline(
       logger.info({ id, roomType }, "User notes forbid staging — bypassing accents and project memory");
     }
 
-    const prompt = buildPrompt(vision, userNotes, accents);
+    const prompt = buildPrompt(vision, userNotes, accents, iphoneStyle);
     const { size, targetRatio } = await pickSizeForSource(workingFilePath, "preview");
     const rawBuffer = await editImageBuffer(
       [{ filePath: workingFilePath, contentType: workingContentType }],

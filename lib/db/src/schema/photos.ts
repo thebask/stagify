@@ -43,6 +43,11 @@ export const photos = pgTable("photos", {
   vision: jsonb("vision"),
   prompt: text("prompt"),
   userNotes: text("user_notes"),
+  // When 1, the preview is rendered to look like an authentic photo shot on
+  // an iPhone (natural smartphone look) instead of the editorial magazine
+  // finish. Sticky per-photo: set on regenerate, honored on every subsequent
+  // preview regen. HD/Ultra inherit the look from the approved preview.
+  iphoneStyle: integer("iphone_style").notNull().default(0),
   approved: integer("approved").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

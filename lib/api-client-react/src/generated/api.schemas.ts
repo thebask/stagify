@@ -62,6 +62,8 @@ export interface Photo {
   prompt?: string | null;
   /** Optional user-provided instructions appended to the AI prompt */
   userNotes?: string | null;
+  /** 1 when the preview is rendered with the authentic 'shot on iPhone' look instead of the editorial finish; 0 otherwise. */
+  iphoneStyle?: number;
   approved: number;
   createdAt: string;
   updatedAt: string;
@@ -354,4 +356,9 @@ export type AdminReorderExamples200 = {
 
 export type AdminAssignHomepageSlot200 = {
   ok: boolean;
+};
+
+export type RegeneratePhotoPreviewBody = {
+  /** When true, render the preview to look like an authentic photo shot on an iPhone instead of the editorial finish. The choice is sticky on the photo for future regenerations. */
+  iphoneStyle?: boolean;
 };

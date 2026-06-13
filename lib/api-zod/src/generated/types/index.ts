@@ -46,6 +46,7 @@ export * from "./job";
 export * from "./jobWithPhotos";
 export * from "./listCreditTransactionsParams";
 export * from "./photo";
+export * from "./regeneratePhotoPreviewBody";
 export * from "./restorePreviewBody";
 export * from "./retryResult";
 export * from "./updateJobBody";
