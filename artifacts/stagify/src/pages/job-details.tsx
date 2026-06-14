@@ -964,6 +964,28 @@ export function JobDetails() {
     }
   };
 
+  // Download a copy with a "Virtually Staged" disclosure watermark burned
+  // into the bottom-right corner (for MLS / portal compliance). The badge
+  // is composited client-side at download time — the stored render is not
+  // modified.
+  const handleDownloadWatermarked = async (
+    path: string | null | undefined,
+    filename: string,
+  ) => {
+    if (!path) return;
+    const wmName = filename.replace(/(\.[a-zA-Z0-9]{1,5})?$/, "_staged$1");
+    try {
+      await downloadStorageObject(path, wmName, { watermark: "Virtually Staged" });
+      toast({ title: "Download started", description: wmName });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Download failed",
+        description: "Could not save the image. Try again.",
+      });
+    }
+  };
+
   if (isLoading) {
     return (
       <Layout>
@@ -1860,16 +1882,27 @@ export function JobDetails() {
                 </div>
 
                 {downloadablePath && activeTier && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleDownload(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
-                    className={cn("border", tierPillIdleClass[activeTier])}
-                    data-testid={`btn-download-${photo.id}`}
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    {downloadLabel}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDownload(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
+                      className={cn("border", tierPillIdleClass[activeTier])}
+                      data-testid={`btn-download-${photo.id}`}
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      {downloadLabel}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDownloadWatermarked(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
+                      data-testid={`btn-download-watermark-${photo.id}`}
+                    >
+                      <Shield className="w-4 h-4 mr-2" />
+                      With watermark
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>

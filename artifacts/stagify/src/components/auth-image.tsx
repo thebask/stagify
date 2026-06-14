@@ -150,38 +150,113 @@ export function AuthImage({ path, loading, ...rest }: AuthImageProps) {
   );
 }
 
+/** Draw a rounded rectangle path on the canvas context. */
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+/**
+ * Burn a "Virtually Staged" style disclosure label into the bottom-right
+ * corner of the canvas. Sizes everything relative to the image width so
+ * the badge looks consistent across preview / HD / Ultra resolutions. A
+ * translucent dark pill keeps the white text legible over any image.
+ */
+function drawWatermark(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  text: string,
+): void {
+  const fontSize = Math.max(16, Math.round(w * 0.022));
+  ctx.font = `600 ${fontSize}px -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  const padX = Math.round(fontSize * 0.9);
+  const padY = Math.round(fontSize * 0.55);
+  const textW = ctx.measureText(text).width;
+  const rectW = Math.round(textW + padX * 2);
+  const rectH = Math.round(fontSize + padY * 2);
+  const margin = Math.round(w * 0.018);
+  const rectX = w - rectW - margin;
+  const rectY = h - rectH - margin;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  roundRectPath(ctx, rectX, rectY, rectW, rectH, Math.round(rectH * 0.28));
+  ctx.fill();
+  // Subtle shadow so the text reads even if the pill sits over a bright area.
+  ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
+  ctx.shadowBlur = Math.round(fontSize * 0.25);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.97)";
+  ctx.fillText(text, rectX + rectW / 2, rectY + rectH / 2 + 1);
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+}
+
 /**
  * Render the given image blob into a JPEG blob via an offscreen canvas.
  * Falls back to the original blob if the source can't be decoded or the
  * JPEG re-encode fails — better to download something than nothing.
  *
+ * When `watermark` text is supplied, the disclosure label is burned into
+ * the bottom-right corner before encoding (this forces a re-encode even
+ * for JPEG sources).
+ *
  * Quality 0.95 keeps the result visually indistinguishable from the
  * source PNG while shrinking file size dramatically (typical 3–5× for
  * photographic content).
  */
-async function encodeBlobAsJpeg(source: Blob): Promise<Blob> {
+async function encodeBlobAsJpeg(source: Blob, watermark?: string): Promise<Blob> {
+  // Watermark mode is a compliance feature (MLS / portal disclosure): it must
+  // NEVER silently hand back the un-watermarked original. So when `watermark`
+  // is set we fail CLOSED — any decode/encode error propagates and the caller
+  // surfaces a "Download failed" toast. Normal downloads stay fail-open
+  // (return the source) because getting *some* file beats getting none.
   try {
-    if (source.type === "image/jpeg") return source;
+    if (!watermark && source.type === "image/jpeg") return source;
     const bitmap = await createImageBitmap(source);
     try {
       const canvas = document.createElement("canvas");
       canvas.width = bitmap.width;
       canvas.height = bitmap.height;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return source;
+      if (!ctx) {
+        if (watermark) throw new Error("Canvas 2D context unavailable");
+        return source;
+      }
       // JPEG has no alpha channel — paint a white background first so
       // any transparent pixels in the source render as white, not black.
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(bitmap, 0, 0);
+      if (watermark) {
+        drawWatermark(ctx, canvas.width, canvas.height, watermark);
+      }
       const jpeg = await new Promise<Blob | null>((resolve) => {
         canvas.toBlob((b) => resolve(b), "image/jpeg", 0.95);
       });
-      return jpeg ?? source;
+      if (!jpeg) {
+        if (watermark) throw new Error("Canvas toBlob returned null");
+        return source;
+      }
+      return jpeg;
     } finally {
       bitmap.close();
     }
-  } catch {
+  } catch (err) {
+    if (watermark) throw err;
     return source;
   }
 }
@@ -259,6 +334,7 @@ function isIosSafari(): boolean {
 export async function downloadStorageObject(
   path: string,
   filename: string,
+  options?: { watermark?: string },
 ): Promise<void> {
   // Prefer the short-lived signed GCS URL over the API stream. The same
   // bytes were already pulled by the on-screen <img> through `AuthImage`,
@@ -282,8 +358,13 @@ export async function downloadStorageObject(
   // Re-encoding PNG → JPEG can take 1–2s for HD/Ultra renders on a
   // mid-range laptop, so skip it whenever the source is already JPEG
   // (the function does this internally, but the early return makes the
-  // hot path obvious here too).
-  const jpeg = raw.type === "image/jpeg" ? raw : await encodeBlobAsJpeg(raw);
+  // hot path obvious here too). A watermark always forces a re-encode.
+  const watermark = options?.watermark;
+  const jpeg = watermark
+    ? await encodeBlobAsJpeg(raw, watermark)
+    : raw.type === "image/jpeg"
+      ? raw
+      : await encodeBlobAsJpeg(raw);
 
   // On iOS Safari, try the share sheet first — it's the only way the
   // user can actually save the image into Photos / Files.
