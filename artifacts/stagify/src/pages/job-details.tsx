@@ -41,9 +41,10 @@ import { useUpload } from "@workspace/object-storage-web";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2, Smartphone, Archive, ArchiveRestore } from "lucide-react";
+import { AlertCircle, Wand2, Check, RefreshCw, Download, Loader2, Trash2, Plus, UploadCloud, XCircle, Maximize2, X, ChevronLeft, ChevronRight, ChevronDown, MoreHorizontal, MessageSquarePlus, Sparkles, Pencil, Lightbulb, Undo2, RotateCw, WandSparkles, Shield, Share2, Smartphone, Archive, ArchiveRestore } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -1390,11 +1391,6 @@ export function JobDetails() {
             if (activeTier === "ultra" && hasNewUltra) markRenderSeen(ultraKey);
             else if (activeTier === "hd" && hasNewHd) markRenderSeen(hdKey);
           };
-          const downloadLabel = isUltra
-            ? "Download Ultra"
-            : isFinal
-              ? "Download HD"
-              : "Download preview";
           // Color scheme for the After badge + download button, matching
           // the convention used elsewhere in the app (Ultra=amber/gold,
           // HD=primary/olive, Preview=neutral slate).
@@ -1423,6 +1419,55 @@ export function JobDetails() {
               (job.status === "finalizing" && photo.status === "preview_ready" && photo.approved === 1 && !photo.finalPath));
           const photoLocked = photoBusy || photoQueued || waitingForBatch || isPhotoInRenderFlight(photo.id);
           const canEditPhoto = !photoBusy && !photoQueued && !waitingForBatch;
+          const downloadFilename = buildDownloadFilename(job?.name, photo.originalName, idx + 1);
+          // Download is the dominant CTA only once an approved final render
+          // exists; before that a stronger primary (Approve / Generate HD)
+          // owns the spotlight, so export stays visually subordinate.
+          const downloadIsPrimary = photo.approved === 1 && !!photo.finalPath;
+          const exportControl =
+            downloadablePath && activeTier ? (
+              <div className="inline-flex" data-testid={`download-group-${photo.id}`}>
+                <Button
+                  variant={downloadIsPrimary ? "default" : "outline"}
+                  onClick={() => handleDownload(downloadablePath, downloadFilename)}
+                  className="min-h-11 rounded-r-none border-r-0"
+                  data-testid={`btn-download-${photo.id}`}
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant={downloadIsPrimary ? "default" : "outline"}
+                      className="min-h-11 px-2 rounded-l-none"
+                      aria-label="Download options"
+                      data-testid={`btn-download-options-${photo.id}`}
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>
+                      Download {activeTier ? tierLabel[activeTier] : ""}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => handleDownload(downloadablePath, downloadFilename)}
+                      data-testid={`menu-download-clean-${photo.id}`}
+                    >
+                      <Download className="w-4 h-4 mr-2" /> Clean copy
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleDownloadWatermarked(downloadablePath, downloadFilename)}
+                      data-testid={`menu-download-watermark-${photo.id}`}
+                    >
+                      <Shield className="w-4 h-4 mr-2" /> With “Virtually Staged” watermark
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ) : null;
           return (
             <div
               key={photo.id}
@@ -1516,8 +1561,9 @@ export function JobDetails() {
                       type="button"
                       onClick={() => handleArchivePhoto(photo.id)}
                       disabled={archivePhoto.isPending}
-                      className="text-muted-foreground hover:text-primary p-2 rounded-md transition-colors disabled:opacity-50"
+                      className="text-muted-foreground hover:text-primary p-2 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                       title="Archive photo (move it out of the way; you can restore it later)"
+                      aria-label="Archive photo"
                       data-testid={`btn-archive-photo-${photo.id}`}
                     >
                       <Archive className="w-4 h-4" />
@@ -1528,8 +1574,9 @@ export function JobDetails() {
                       type="button"
                       onClick={() => handleDeletePhoto(photo.id)}
                       disabled={deletePhoto.isPending}
-                      className="text-muted-foreground hover:text-destructive p-2 rounded-md transition-colors disabled:opacity-50"
+                      className="text-muted-foreground hover:text-destructive p-2 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive disabled:opacity-50"
                       title="Delete photo"
+                      aria-label="Delete photo"
                       data-testid={`btn-delete-photo-${photo.id}`}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1710,6 +1757,167 @@ export function JobDetails() {
                 />
               </div>
 
+              <div className="px-5 py-4 border-t bg-muted/10 space-y-3">
+                {/* Decision + Refine bar — one clear primary per state */}
+                {hasComparison && canEditPhoto && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+                    {/* Primary decision: Approve (pre-approval) → confirmation chip (after) */}
+                    {photo.approved !== 1 ? (
+                      <Button
+                        onClick={() => handleApprove(photo.id, true)}
+                        className="min-h-11 bg-green-600 hover:bg-green-700 text-white border-green-700 font-semibold shadow-sm"
+                        data-testid={`btn-approve-${photo.id}`}
+                      >
+                        <Check className="w-4 h-4 mr-2" />
+                        Approve
+                      </Button>
+                    ) : (
+                      <span
+                        className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-green-100 text-green-800 text-sm font-semibold"
+                        data-testid={`label-approved-${photo.id}`}
+                      >
+                        <Check className="w-4 h-4" /> Approved
+                      </span>
+                    )}
+
+                    {/* Refine group: regenerate + iPhone-look toggle */}
+                    <div className="flex items-center gap-2 sm:pl-3 sm:border-l border-border">
+                      <Button
+                        variant="outline"
+                        onClick={() => handleRegenerate(photo.id)}
+                        disabled={regeneratePreview.isPending}
+                        className="min-h-11"
+                        title="Generate a fresh version using your latest instructions"
+                        data-testid={`btn-regenerate-${photo.id}`}
+                      >
+                        <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
+                        Regenerate
+                      </Button>
+                      <label
+                        className={cn(
+                          "inline-flex items-center gap-2 min-h-11 px-3 rounded-md border bg-white select-none",
+                          regeneratePreview.isPending ? "opacity-60 cursor-not-allowed" : "cursor-pointer",
+                        )}
+                        title="More realistic, shot-on-iPhone look instead of the editorial finish. Toggling regenerates the preview."
+                      >
+                        <Smartphone className="w-4 h-4 text-muted-foreground" />
+                        <span className="text-sm font-medium">iPhone look</span>
+                        <Switch
+                          checked={photo.iphoneStyle === 1}
+                          onCheckedChange={(v) => handleRegenerate(photo.id, v)}
+                          disabled={regeneratePreview.isPending}
+                          aria-label="Shot-on-iPhone look"
+                          data-testid={`switch-iphone-${photo.id}`}
+                        />
+                      </label>
+                    </div>
+
+                    {/* Export + overflow, pushed to the right */}
+                    <div className="flex items-center gap-2 ml-auto">
+                      {exportControl}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-11 w-11"
+                            aria-label="More actions"
+                            data-testid={`btn-more-${photo.id}`}
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>More</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {photo.approved === 1 && (
+                            <DropdownMenuItem
+                              onClick={() => handleApprove(photo.id, false)}
+                              data-testid={`menu-unapprove-${photo.id}`}
+                            >
+                              <X className="w-4 h-4 mr-2" /> Undo approval
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onClick={() => handleRegenerate(photo.id, false)}
+                            data-testid={`menu-regen-editorial-${photo.id}`}
+                          >
+                            <RefreshCw className="w-4 h-4 mr-2" /> Regenerate · editorial look
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleRegenerate(photo.id, true)}
+                            data-testid={`menu-regen-iphone-${photo.id}`}
+                          >
+                            <Smartphone className="w-4 h-4 mr-2" /> Regenerate · iPhone look
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                )}
+
+                {/* Improve quality — primary action after approval, with credit context */}
+                {hasComparison && canEditPhoto && photo.approved === 1 && (!photo.finalPath || !photo.ultraPath) && (
+                  <div className="rounded-xl border bg-card p-3" data-testid={`quality-panel-${photo.id}`}>
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        <Sparkles className="w-4 h-4 text-primary" /> Improve quality
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        You have{" "}
+                        <span className="font-semibold text-foreground">
+                          {creditsQuery.data?.credits ?? 0}
+                        </span>{" "}
+                        credits
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!photo.finalPath && (
+                        <Button
+                          onClick={() => handleGeneratePhotoFinal(photo.id)}
+                          disabled={generatePhotoFinal.isPending}
+                          className="min-h-11 font-semibold"
+                          data-testid={`btn-generate-final-${photo.id}`}
+                        >
+                          {generatePhotoFinal.isPending ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-4 h-4 mr-2" />
+                          )}
+                          Generate HD
+                          <span className="ml-1.5 text-xs font-normal opacity-80">2 credits</span>
+                        </Button>
+                      )}
+                      {!photo.ultraPath && (
+                        <Button
+                          variant="outline"
+                          onClick={() => handleGeneratePhotoUltra(photo.id)}
+                          disabled={generatePhotoUltra.isPending}
+                          className="min-h-11 text-amber-800 border-amber-300 hover:bg-amber-50"
+                          data-testid={`btn-generate-ultra-${photo.id}`}
+                        >
+                          {generatePhotoUltra.isPending ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-4 h-4 mr-2" />
+                          )}
+                          Generate Ultra
+                          <span className="ml-1.5 text-xs font-normal opacity-80">4 credits</span>
+                        </Button>
+                      )}
+                    </div>
+                    <p className="mt-2 text-[11px] text-muted-foreground">
+                      Higher-resolution final renders. Your approved preview stays available.
+                    </p>
+                  </div>
+                )}
+
+                {/* Export-only row when the card isn't editable (e.g. processing) but a render exists */}
+                {(!hasComparison || !canEditPhoto) && exportControl && (
+                  <div className="flex justify-end">{exportControl}</div>
+                )}
+              </div>
+
               {photo.previousPreviews && photo.previousPreviews.length > 0 && (
                 <div className="px-5 py-4 border-t bg-muted/10">
                   <div className="flex items-center justify-between mb-3">
@@ -1768,7 +1976,7 @@ export function JobDetails() {
                               type="button"
                               onClick={() => handleRestorePreview(photo.id, path)}
                               disabled={photoBusy || restorePreview.isPending}
-                              className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md border border-primary/30 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="flex-1 inline-flex items-center justify-center gap-1 min-h-9 text-[11px] font-semibold px-2 rounded-md bg-primary text-primary-foreground border border-primary-border hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
                               title="Make this version the current preview"
                               data-testid={`btn-restore-${photo.id}-${version}`}
                             >
@@ -1779,8 +1987,9 @@ export function JobDetails() {
                               type="button"
                               onClick={() => handleDeletePreviewVersion(photo.id, path)}
                               disabled={photoBusy || deletePreviewVersion.isPending}
-                              className="inline-flex items-center justify-center px-2 py-1 rounded-md border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="inline-flex items-center justify-center min-h-9 px-2.5 rounded-md border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
                               title="Discard this version"
+                              aria-label={`Discard version ${version}`}
                               data-testid={`btn-discard-version-${photo.id}-${version}`}
                             >
                               <Trash2 className="w-3 h-3" />
@@ -1791,120 +2000,6 @@ export function JobDetails() {
                   </div>
                 </div>
               )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-t bg-muted/10">
-                <div className="flex flex-wrap gap-2">
-                  {hasComparison && canEditPhoto && (
-                    <>
-                      <Button
-                        variant={photo.approved === 1 ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => handleApprove(photo.id, photo.approved !== 1)}
-                        className={cn(
-                          "transition-all",
-                          photo.approved === 1 ? "bg-green-600 hover:bg-green-700 shadow-sm" : ""
-                        )}
-                        data-testid={`btn-approve-${photo.id}`}
-                      >
-                        <Check className="w-4 h-4 mr-2" />
-                        {photo.approved === 1 ? "Approved" : "Approve"}
-                      </Button>
-                      <div className="flex flex-col items-start gap-0.5">
-                        <Button
-                          variant={(photo.userNotes ?? "").trim().length > 0 ? "default" : "ghost"}
-                          size="sm"
-                          onClick={() => handleRegenerate(photo.id)}
-                          disabled={regeneratePreview.isPending}
-                          className={cn(
-                            "transition-all",
-                            (photo.userNotes ?? "").trim().length > 0
-                              ? "bg-green-600 hover:bg-green-700 text-white shadow-sm"
-                              : "",
-                          )}
-                          data-testid={`btn-regenerate-${photo.id}`}
-                        >
-                          <RefreshCw className={cn("w-4 h-4 mr-2", regeneratePreview.isPending && "animate-spin")} />
-                          Regenerate
-                        </Button>
-                        <span className="text-[10px] text-muted-foreground pl-1">
-                          Don't like it? Regenerate
-                        </span>
-                      </div>
-                      <div className="flex flex-col items-start gap-0.5">
-                        <Button
-                          variant={photo.iphoneStyle === 1 ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => handleRegenerate(photo.id, photo.iphoneStyle !== 1)}
-                          disabled={regeneratePreview.isPending}
-                          className={cn(
-                            "transition-all",
-                            photo.iphoneStyle === 1
-                              ? "bg-slate-800 hover:bg-slate-900 text-white shadow-sm"
-                              : "",
-                          )}
-                          data-testid={`btn-iphone-${photo.id}`}
-                        >
-                          <Smartphone className="w-4 h-4 mr-2" />
-                          {photo.iphoneStyle === 1 ? "iPhone look: on" : "Shot on iPhone"}
-                        </Button>
-                        <span className="text-[10px] text-muted-foreground pl-1">
-                          {photo.iphoneStyle === 1
-                            ? "Tap to switch back to editorial"
-                            : "More realistic, phone-photo look"}
-                        </span>
-                      </div>
-                      {photo.approved === 1 && !photo.finalPath && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleGeneratePhotoFinal(photo.id)}
-                          disabled={generatePhotoFinal.isPending}
-                          className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
-                          data-testid={`btn-generate-final-${photo.id}`}
-                        >
-                          <Sparkles className="w-4 h-4 mr-2" />
-                          Generate HD (2cr)
-                        </Button>
-                      )}
-                      {photo.approved === 1 && !photo.ultraPath && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleGeneratePhotoUltra(photo.id)}
-                          disabled={generatePhotoUltra.isPending}
-                          className="bg-gradient-to-r from-amber-600 to-amber-700 text-white hover:from-amber-700 hover:to-amber-800 shadow-md shadow-amber-900/20 border border-amber-700/30"
-                          data-testid={`btn-generate-ultra-${photo.id}`}
-                        >
-                          <Sparkles className="w-4 h-4 mr-2" />
-                          Generate Ultra (4cr)
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {downloadablePath && activeTier && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDownload(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
-                      className={cn("border", tierPillIdleClass[activeTier])}
-                      data-testid={`btn-download-${photo.id}`}
-                    >
-                      <Download className="w-4 h-4 mr-2" />
-                      {downloadLabel}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDownloadWatermarked(downloadablePath, buildDownloadFilename(job?.name, photo.originalName, idx + 1))}
-                      data-testid={`btn-download-watermark-${photo.id}`}
-                    >
-                      <Shield className="w-4 h-4 mr-2" />
-                      Download with a "Virtually Staged" watermark
-                    </Button>
-                  </div>
-                )}
-              </div>
             </div>
           );
           };
