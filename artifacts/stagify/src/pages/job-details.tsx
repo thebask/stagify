@@ -1900,7 +1900,7 @@ export function JobDetails() {
                       data-testid={`btn-download-watermark-${photo.id}`}
                     >
                       <Shield className="w-4 h-4 mr-2" />
-                      With watermark
+                      Download with a "Virtually Staged" watermark
                     </Button>
                   </div>
                 )}

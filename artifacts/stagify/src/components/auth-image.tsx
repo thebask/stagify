@@ -150,30 +150,11 @@ export function AuthImage({ path, loading, ...rest }: AuthImageProps) {
   );
 }
 
-/** Draw a rounded rectangle path on the canvas context. */
-function roundRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
 /**
  * Burn a "Virtually Staged" style disclosure label into the bottom-right
- * corner of the canvas. Sizes everything relative to the image width so
- * the badge looks consistent across preview / HD / Ultra resolutions. A
- * translucent dark pill keeps the white text legible over any image.
+ * corner of the canvas. Small, discreet text sized relative to the image
+ * width so it looks consistent across preview / HD / Ultra resolutions; a
+ * soft shadow keeps it legible over any image without a heavy background.
  */
 function drawWatermark(
   ctx: CanvasRenderingContext2D,
@@ -181,28 +162,22 @@ function drawWatermark(
   h: number,
   text: string,
 ): void {
-  const fontSize = Math.max(16, Math.round(w * 0.022));
-  ctx.font = `600 ${fontSize}px -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
-  const padX = Math.round(fontSize * 0.9);
-  const padY = Math.round(fontSize * 0.55);
-  const textW = ctx.measureText(text).width;
-  const rectW = Math.round(textW + padX * 2);
-  const rectH = Math.round(fontSize + padY * 2);
-  const margin = Math.round(w * 0.018);
-  const rectX = w - rectW - margin;
-  const rectY = h - rectH - margin;
-  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-  roundRectPath(ctx, rectX, rectY, rectW, rectH, Math.round(rectH * 0.28));
-  ctx.fill();
-  // Subtle shadow so the text reads even if the pill sits over a bright area.
-  ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
-  ctx.shadowBlur = Math.round(fontSize * 0.25);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.97)";
-  ctx.fillText(text, rectX + rectW / 2, rectY + rectH / 2 + 1);
+  // Keep it small and discreet: no background pill, just light text with a
+  // soft shadow tucked into the bottom-right corner.
+  const fontSize = Math.max(12, Math.round(w * 0.014));
+  ctx.font = `500 ${fontSize}px -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+  ctx.textBaseline = "bottom";
+  ctx.textAlign = "right";
+  const margin = Math.round(w * 0.015);
+  // Soft shadow keeps the text legible over both light and dark areas.
+  ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+  ctx.shadowBlur = Math.round(fontSize * 0.6);
+  ctx.shadowOffsetY = 1;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.fillText(text, w - margin, h - margin);
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
 }
 
 /**
