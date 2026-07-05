@@ -1034,6 +1034,22 @@ export function JobDetails() {
     totalPhotos > 0 && (processingPhotos > 0 || queuedCount > 0 || inFlightCount > 0);
   const progressPct = totalPhotos > 0 ? Math.round((readyPhotos / totalPhotos) * 100) : 0;
 
+  // Batch action visibility + a single clear primary per job state, mirroring
+  // the per-photo card hierarchy (one solid primary, everything else outline).
+  // No business logic changes — same conditions/handlers as before, just
+  // grouped by intent so the header doesn't have competing CTAs.
+  const hasPendingPreviewWork = job.photos.some(
+    (p) => p.status === "uploaded" || p.status === "error",
+  );
+  const showAnalyzeBatch = isUploaded || (isPreviewsReady && hasPendingPreviewWork);
+  const showRetryBatch =
+    !isAnalyzing && !isFinalizing && job.photos.some((p) => p.status === "error");
+  const showDownloadAll = isPreviewsReady || isFinalsReady;
+  // Export is the dominant CTA only once there's nothing left to stage;
+  // otherwise "Analyze and make it better" owns the spotlight.
+  const downloadAllIsPrimary = showDownloadAll && !showAnalyzeBatch;
+  const hasManageGroup = canMutatePhotos || isAdmin;
+
 
   return (
     <Layout>
@@ -1140,7 +1156,7 @@ export function JobDetails() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
           <input
             ref={fileInputRef}
             type="file"
@@ -1149,86 +1165,100 @@ export function JobDetails() {
             className="hidden"
             onChange={(e) => handleAddFiles(e.target.files)}
           />
-          {canMutatePhotos && (
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="shadow-sm"
-              data-testid="btn-add-photos"
-            >
-              {uploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
-              Add photos
-            </Button>
-          )}
 
-          {isAdmin && (
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => setShareOpen(true)}
-              disabled={shareProjectMut.isPending}
-              className="shadow-sm"
-              title="Admin: copy this project to another user's account"
-              data-testid="btn-share-project"
-            >
-              {shareProjectMut.isPending ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Share2 className="w-4 h-4 mr-2" />
+          {/* Manage group: add photos + admin share — neutral, low-emphasis */}
+          {hasManageGroup && (
+            <div className="flex items-center gap-2">
+              {canMutatePhotos && (
+                <Button
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  className="min-h-11"
+                  data-testid="btn-add-photos"
+                >
+                  {uploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+                  Add photos
+                </Button>
               )}
-              Share project
-            </Button>
+
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  onClick={() => setShareOpen(true)}
+                  disabled={shareProjectMut.isPending}
+                  className="min-h-11"
+                  title="Admin: copy this project to another user's account"
+                  data-testid="btn-share-project"
+                >
+                  {shareProjectMut.isPending ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Share2 className="w-4 h-4 mr-2" />
+                  )}
+                  Share project
+                </Button>
+              )}
+            </div>
           )}
 
-          {(isUploaded || (isPreviewsReady && job.photos.some(p => p.status === "uploaded" || p.status === "error"))) && (
-            <Button 
-              size="lg" 
-              onClick={handleGeneratePreviews}
-              disabled={generatePreviews.isPending || job.photos.length === 0}
-              className="shadow-sm"
-              data-testid="btn-generate-previews"
+          {/* Action group: recovery → export → primary, one solid CTA per state */}
+          {(showRetryBatch || showDownloadAll || showAnalyzeBatch) && (
+            <div
+              className={cn(
+                "flex flex-wrap items-center gap-2",
+                hasManageGroup && "sm:pl-3 sm:border-l border-border",
+              )}
             >
-              <Wand2 className="w-4 h-4 mr-2" />
-              Analyze and make it better
-            </Button>
-          )}
+              {showRetryBatch && (
+                <Button
+                  variant="outline"
+                  onClick={handleRetryFailed}
+                  disabled={retryFailed.isPending}
+                  className="min-h-11 border-amber-500/40 text-amber-700 hover:bg-amber-50"
+                  data-testid="btn-retry-failed"
+                >
+                  {retryFailed.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCw className="w-4 h-4 mr-2" />}
+                  Retry failed photos
+                </Button>
+              )}
 
-          {!isAnalyzing && !isFinalizing && job.photos.some(p => p.status === "error") && (
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={handleRetryFailed}
-              disabled={retryFailed.isPending}
-              className="shadow-sm border-amber-500/40 text-amber-700 hover:bg-amber-50"
-              data-testid="btn-retry-failed"
-            >
-              {retryFailed.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCw className="w-4 h-4 mr-2" />}
-              Retry failed photos
-            </Button>
-          )}
+              {showDownloadAll && (
+                <Button
+                  variant={downloadAllIsPrimary ? "default" : "outline"}
+                  className={cn(
+                    "min-h-11 font-semibold",
+                    !downloadAllIsPrimary && "border-primary/20 text-primary hover:bg-primary/5",
+                  )}
+                  onClick={async () => {
+                    const finals = (job?.photos ?? []).filter(p => p.finalPath);
+                    let i = 1;
+                    for (const p of finals) {
+                      const fname = buildDownloadFilename(job?.name, p.originalName, i);
+                      handleDownload(p.finalPath ?? null, fname);
+                      i += 1;
+                      await new Promise(r => setTimeout(r, 400));
+                    }
+                  }}
+                  data-testid="btn-download-all"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download all
+                </Button>
+              )}
 
-          {(isPreviewsReady || isFinalsReady) && (
-            <Button 
-              size="lg" 
-              variant="outline"
-              className="shadow-sm border-primary/20 text-primary hover:bg-primary/5"
-              onClick={async () => {
-                const finals = (job?.photos ?? []).filter(p => p.finalPath);
-                let i = 1;
-                for (const p of finals) {
-                  const fname = buildDownloadFilename(job?.name, p.originalName, i);
-                  handleDownload(p.finalPath ?? null, fname);
-                  i += 1;
-                  await new Promise(r => setTimeout(r, 400));
-                }
-              }}
-              data-testid="btn-download-all"
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Download all
-            </Button>
+              {showAnalyzeBatch && (
+                <Button
+                  onClick={handleGeneratePreviews}
+                  disabled={generatePreviews.isPending || job.photos.length === 0}
+                  className="min-h-11 font-semibold"
+                  data-testid="btn-generate-previews"
+                >
+                  <Wand2 className="w-4 h-4 mr-2" />
+                  Analyze and make it better
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </div>
